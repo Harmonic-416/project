@@ -1,4 +1,4 @@
-import { chordParts, intervalClass, soundingAt } from './uppers.js'
+import { chordParts, intervalClass, lastBefore, soundingAt } from './uppers.js'
 
 /**
  * The bass line, written first (Sharon's ten steps: the solo, then the
@@ -115,7 +115,7 @@ export function bassTransition(a, p0, b, p, { chordAt, perBar, tune = [], costs 
   }
   // Parallel fifths and octaves with the tune, where both move at once (after a rest of a beat or more, nobody hears them).
   if (b.start - a.end < 4) {
-    const [l0, l1] = leadMove ?? tuneMove(tune, b.start)
+    const [l0, l1] = leadMove ?? tuneMove(tune, b.start, a.start)
     if (l0 !== null && l1 !== null && l0 !== l1 && p0 !== p && Math.sign(l1 - l0) === Math.sign(p - p0)) {
       const i0 = intervalClass(l0, p0)
       const i1 = intervalClass(l1, p)
@@ -126,10 +126,10 @@ export function bassTransition(a, p0, b, p, { chordAt, perBar, tune = [], costs 
   return cost
 }
 
-/** The tune's pitch just before `slot` and the one it moves to there: [before, after], nulls where it doesn't move. */
-export function tuneMove(tune, slot) {
+/** The tune's pitch before `slot` (its last note, if still sounding after `since`) and the one it moves to there: [before, after], nulls where it doesn't move. */
+export function tuneMove(tune, slot, since = slot - 1) {
   const l1 = tune.find((n) => n.start === slot)?.midi ?? null
-  const l0 = l1 === null ? null : soundingAt(tune, slot - 1)
+  const l0 = l1 === null ? null : lastBefore(tune, slot, since)
   return [l0, l1]
 }
 
@@ -166,7 +166,7 @@ export function bassLine(slots, { chordAt, perBar, tune = [], low = BASS_LOW, hi
   for (let s = 1; s < slots.length; s += 1) {
     const next = []
     const from = []
-    const step = { ...context, leadMove: tuneMove(tune, slots[s].start) }
+    const step = { ...context, leadMove: tuneMove(tune, slots[s].start, slots[s - 1].start) }
     pitches.forEach((p) => {
       const own = bassEmission(slots[s], p, context)
       let best = Infinity

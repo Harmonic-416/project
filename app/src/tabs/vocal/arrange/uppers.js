@@ -36,6 +36,20 @@ export function chordParts(chord) {
 /** The interval class from `b` up to `a`, 0–11. */
 export const intervalClass = (a, b) => (((a - b) % 12) + 12) % 12
 
+/**
+ * The pitch `events` (sorted) last sang before sixteenth `slot`, if that
+ * note was still sounding after `since`: what an ear (and a score's
+ * vertical slices) takes as the line's previous note across a short rest.
+ */
+export function lastBefore(events, slot, since) {
+  let found = null
+  for (const e of events) {
+    if (e.start >= slot) break
+    found = e
+  }
+  return found && found.end > since ? found.midi : null
+}
+
 /** The pitch `events` (sorted, not overlapping) sound at sixteenth `slot`, or null. */
 export function soundingAt(events, slot) {
   let lo = 0
@@ -93,9 +107,9 @@ export function spanContext(span, { tune = [], bass = [] }) {
     bassRootShare: bassOver.filter((e) => e.midi % 12 === root).reduce((s, e) => s + e.dur, 0) / span_,
     length: Math.max(1, span.end - span.start),
     tuneOver: clip(tune),
-    tuneBefore: soundingAt(tune, span.start - 1),
+    tuneBefore: lastBefore(tune, span.start, span.start - 8),
     tuneAt: soundingAt(tune, span.start),
-    bassBefore: soundingAt(bass, span.start - 1),
+    bassBefore: lastBefore(bass, span.start, span.start - 8),
     bassAt: soundingAt(bass, span.start),
     bassMax: bassOver.length ? Math.max(...bassOver.map((e) => e.midi)) : null,
     bassMin: bassOver.length ? Math.min(...bassOver.map((e) => e.midi)) : null,

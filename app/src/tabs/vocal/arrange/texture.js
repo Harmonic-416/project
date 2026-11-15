@@ -1,7 +1,7 @@
 import { SLOTS_PER_BEAT } from '../../guitar/song/transcribe/scoreXml.js'
-import { bassLine } from './bassLine.js'
+import { BASS_COSTS, bassLine } from './bassLine.js'
 import { cell } from './patterns.js'
-import { chordParts, intervalClass, parallelCost, soundingAt, voiceUppers } from './uppers.js'
+import { chordParts, intervalClass, lastBefore, parallelCost, soundingAt, voiceUppers } from './uppers.js'
 
 /**
  * The backing of an a cappella arrangement, written the way Sharon's ten
@@ -260,7 +260,8 @@ export function textureBacking({ melody, chordAt, measures, beatsPerBar, bpm, vo
           // Room under the tune for the upper parts that sing below it: under its median for a soloist, under its lowest note for a choir part.
           room: solo ? 3 + 3 * upperParts.length : 1 + 3 * (upperParts.length - above) + (upperParts.length > above ? 3 : 0),
           lowest: !solo,
-          fifthCost: upperParts.length ? 0 : 2,
+          // Alone under the tune (TB), the bass is the harmony: roots, the fifth sparingly, no inversions.
+          ...(upperParts.length ? {} : { fifthCost: 2, costs: { ...BASS_COSTS, weakOtherTone: 5, steppedInversion: BASS_COSTS.downbeatNonRoot } }),
         }).map((e, i) => (slots[i].lyric ? { ...e, lyric: slots[i].lyric } : e))
 
   // ── The uppers: spans of one chord (at most a bar, or a block chord of the final chorus), their notes, their voicings.
@@ -382,7 +383,7 @@ function rock(note, k, pitches, chord, { voices, melody, bass, solo, above }) {
     if (pitches.some((q, j) => j !== k && rubs(q))) c += 4
     if (bassNow !== null && rubs(bassNow)) c += 4
     // Going there (at the note's start) and coming back (at its end), with the bass and the tune moving too.
-    const around = (slot, from, to) => parallelCost([[from, to], [soundingAt(bass, slot - 1), soundingAt(bass, slot)], [soundingAt(melody, slot - 1), soundingAt(melody, slot)]])
+    const around = (slot, from, to) => parallelCost([[from, to], [lastBefore(bass, slot, slot - 4), soundingAt(bass, slot)], [lastBefore(melody, slot, slot - 4), soundingAt(melody, slot)]])
     c += around(note.start, home, p) + around(note.end, p, home)
     return c
   }
