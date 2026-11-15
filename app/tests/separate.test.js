@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { graphicsCard } from '../src/tabs/guitar/song/transcribe/onnx.js'
-import { FRAMES, SEGMENT, inverseSpectrogram, overlapAdd, separateGuitar, spectrogram, windowWeight, windowsFor } from '../src/tabs/guitar/song/transcribe/separate.js'
+import { FRAMES, SEGMENT, inverseSpectrogram, overlapAdd, separateGuitar, separateSource, separateSources, spectrogram, windowWeight, windowsFor } from '../src/tabs/guitar/song/transcribe/separate.js'
 
 const BINS = 2048
 
@@ -116,6 +116,55 @@ describe('where the separator runs', () => {
   it('starts on the CPU when the card can’t open the model, or there is no card', async () => {
     expect(await separate('no-session')).toEqual({ devices: ['cpu'], opened: ['wasm'], finite: true })
     expect(await separate('ok', ['wasm'])).toEqual({ devices: ['cpu'], opened: ['wasm'], finite: true })
+  }, 30000)
+})
+
+describe('several sources from one pass of the model', () => {
+  // A model whose time branch gives each source a level of its own (drums 1, bass 2, other 3, vocals 4, guitar 5, piano 6) and whose frequency branch is silent.
+  function levelledRuntime() {
+    let runs = 0
+    const time = new Float32Array(6 * 2 * SEGMENT)
+    for (let s = 0; s < 6; s += 1) time.fill(s + 1, s * 2 * SEGMENT, (s + 1) * 2 * SEGMENT)
+    class Tensor {
+      constructor(type, data, dims) {
+        Object.assign(this, { type, data, dims })
+      }
+    }
+    const ort = {
+      Tensor,
+      InferenceSession: {
+        async create() {
+          return {
+            async run() {
+              runs += 1
+              return { freq: { data: new Float32Array(6 * 4 * BINS * FRAMES) }, time: { data: time } }
+            },
+          }
+        },
+      },
+    }
+    return { ort, runs: () => runs }
+  }
+  const song = [new Float32Array(SEGMENT), new Float32Array(SEGMENT)]
+
+  it('runs each window once for every source asked for, and sums a group of them', async () => {
+    const { ort, runs } = levelledRuntime()
+    const stems = await separateSources(song, { runtime: ort, model: 'model.onnx', sources: { vocals: 'vocals', bass: 'bass', band: ['bass', 'other', 'guitar', 'piano'] } })
+    expect(runs()).toBe(1)
+    expect(Object.keys(stems)).toEqual(['vocals', 'bass', 'band'])
+    expect(stems.vocals[0][1000]).toBeCloseTo(4)
+    expect(stems.bass[1][1000]).toBeCloseTo(2)
+    expect(stems.band[0][1000]).toBeCloseTo(2 + 3 + 5 + 6)
+  }, 30000)
+
+  it('takes a list of sources, and separateSource is one of them', async () => {
+    const { ort } = levelledRuntime()
+    const stems = await separateSources(song, { runtime: ort, model: 'model.onnx', sources: ['piano', 'drums'] })
+    expect(stems.piano[0][5]).toBeCloseTo(6)
+    expect(stems.drums[0][5]).toBeCloseTo(1)
+    const [left] = await separateSource(song, { runtime: ort, model: 'model.onnx', source: 'guitar' })
+    expect(left[5]).toBeCloseTo(5)
+    await expect(separateSources(song, { runtime: ort, model: 'model.onnx', sources: ['kazoo'] })).rejects.toThrow('No such source: kazoo')
   }, 30000)
 })
 
