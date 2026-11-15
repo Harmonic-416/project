@@ -1,0 +1,227 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpus, totalmem } from 'node:os'
+import { join, resolve } from 'node:path'
+import { execSync } from 'node:child_process'
+import { label, matchChord } from './lib/chords.js'
+import { readMusicXml } from './lib/musicxml.js'
+import { beatMetrics, chordMetrics, keyScore, mean, melodyMetrics, round, scoreMetrics } from './lib/metrics.js'
+
+/**
+ * Runs an arranger (an adapter, bench/adapters/<name>.js) on the test set
+ * and scores it:
+ *   npm run bench -- [--adapter baseline] [--songs id,id] [--voicings solo_ttbb,ttbb,satb,tb]
+ *                    [--out dir] [--reuse-analysis] [--synth-only]
+ * Writes <out>/results.json, <out>/summary.md and <out>/<song>.<voicing>.musicxml
+ * (default out: bench/out/<adapter>). Build the set first: npm run bench:build.
+ * --reuse-analysis: reuse the front end's saved analysis (<out>/analysis/)
+ * when the adapter supports it, to iterate on the back end in seconds.
+ */
+
+const HERE = new URL('./', import.meta.url).pathname
+const args = process.argv.slice(2)
+const opt = (name, fallback = null) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback)
+const flag = (name) => args.includes(`--${name}`)
+const adapterName = opt('adapter', 'baseline')
+const voicings = opt('voicings', 'solo_ttbb,ttbb,satb,tb').split(',')
+const out = resolve(opt('out', join(HERE, 'out', adapterName)))
+const wanted = opt('songs') ? new Set(opt('songs').split(',')) : null
+const manifestPath = join(HERE, 'data', 'manifest.json')
+if (!existsSync(manifestPath)) {
+  console.error('No test set: run `npm run bench:build` first.')
+  process.exit(2)
+}
+const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+const songs = manifest.songs.filter((s) => (!wanted || wanted.has(s.id)) && (!flag('synth-only') || s.kind === 'synth'))
+mkdirSync(out, { recursive: true })
+
+const adapterPath = opt('adapter-path') ? resolve(opt('adapter-path')) : join(HERE, 'adapters', `${adapterName}.js`)
+const adapter = await import(adapterPath)
+const cacheDir = process.env.CACHE_DIR || join(process.env.HOME, '.cache/harmonic-arranger')
+let t0 = Date.now()
+const ctx = await adapter.setup({ cacheDir })
+const setupMs = Date.now() - t0
+
+const moveChord = (c, by) => (c.root === null ? c : { ...c, root: (((c.root + by) % 12) + 12) % 12 })
+
+/** The arrangement's tune and chord symbols, back in the recording's time and key. */
+function written(score, output) {
+  const { melodyPart, transpose, toSeconds } = output
+  const back = -transpose
+  const tune = score.parts[melodyPart] ?? score.parts[0]
+  const melody = tune.notes.map((n) => ({ start: toSeconds(n.start), end: toSeconds(n.end), midi: n.midi + back }))
+  const harm = [...score.harmonies].sort((a, b) => a.start - b.start)
+  const end = Math.max(...score.parts.flatMap((p) => p.notes.map((n) => n.end)), 0)
+  const chords = harm.map((h, i) => moveChord({ start: toSeconds(h.start), end: toSeconds(harm[i + 1]?.start ?? end), root: h.root, kind: h.kind }, back))
+  // The harmony the parts actually sing, beat by beat: backing parts in full, the tune at half weight, the lowest sounding part as the bass.
+  const sung = []
+  const beat = 4 / score.beatType
+  for (let q = 0; q < end; q += beat) {
+    const w = new Array(12).fill(0)
+    let bass = null
+    let low = Infinity
+    score.parts.forEach((p, i) => {
+      for (const n of p.notes) {
+        const o = Math.min(q + beat, n.end) - Math.max(q, n.start)
+        if (o <= 0) continue
+        w[(((n.midi + back) % 12) + 12) % 12] += o * (i === melodyPart ? 0.5 : 1)
+        if (i !== melodyPart && n.midi < low) {
+          low = n.midi
+          bass = (((n.midi + back) % 12) + 12) % 12
+        }
+      }
+    })
+    const c = matchChord(w, bass)
+    sung.push({ start: toSeconds(q), end: toSeconds(q + beat), ...(c ?? { root: null, kind: null }) })
+  }
+  return { melody, chords, sung }
+}
+
+const results = []
+for (const song of songs) {
+  const audioPath = join(HERE, 'data', song.audio)
+  const truth = song.truth ? JSON.parse(readFileSync(join(HERE, 'data', song.truth), 'utf8')) : null
+  console.log(`\n▶ ${song.id} (${song.seconds.toFixed(0)} s)`)
+  t0 = Date.now()
+  let res
+  try {
+    res = await adapter.run(ctx, {
+      audioPath,
+      title: song.title,
+      voicings,
+      truthPath: song.truth ? join(HERE, 'data', song.truth) : null,
+      analysisFile: join(out, 'analysis', `${song.id}.json`),
+      reuseAnalysis: flag('reuse-analysis'),
+    })
+  } catch (err) {
+    console.error(`  failed: ${err.stack ?? err}`)
+    results.push({ id: song.id, kind: song.kind, error: String(err.message ?? err) })
+    continue
+  }
+  const wallMs = Date.now() - t0
+  const entry = { id: song.id, kind: song.kind, seconds: round(song.seconds, 1), wallMs, rtf: round(wallMs / 1000 / song.seconds, 3), stages: res.stages, voicings: {} }
+  if (truth && res.diagnostics) {
+    const d = res.diagnostics
+    entry.frontEnd = {
+      ...(d.melody ? { melody: melodyMetrics(truth.melody, d.melody) } : {}),
+      ...(d.chords ? { chords: chordMetrics(truth.chords, d.chords) } : {}),
+      ...(d.beats ? { beats: beatMetrics(truth.beats, d.beats) } : {}),
+    }
+  }
+  for (const voicing of voicings) {
+    const o = res.outputs[voicing]
+    if (!o) continue
+    const file = join(out, `${song.id}.${voicing}.musicxml`)
+    writeFileSync(file, o.musicXml)
+    const score = readMusicXml(o.musicXml)
+    const v = { score: scoreMetrics(score, { melodyPart: o.melodyPart }) }
+    if (truth) {
+      const w = written(score, o)
+      v.melody = melodyMetrics(truth.melody, w.melody)
+      v.chords = chordMetrics(truth.chords, w.chords)
+      v.harmonySung = chordMetrics(truth.chords, w.sung)
+      if (o.key) v.key = keyScore(truth.key, { tonic: (((o.key.tonic - o.transpose) % 12) + 12) % 12, minor: o.key.minor })
+      if (voicing === voicings[0]) v.chordsWritten = w.chords.map((c) => `${c.start.toFixed(1)} ${label(c)}`).slice(0, 40).join(' | ')
+    }
+    entry.voicings[voicing] = v
+  }
+  const first = entry.voicings[voicings[0]]
+  console.log(
+    `  ${(wallMs / 1000).toFixed(1)} s` +
+      (first?.melody ? `  melody RPA ${first.melody.rawPitch} RCA ${first.melody.rawChroma} noteF1(150ms) ${first.melody.noteF1Loose}` : '') +
+      (first?.chords ? `  chords root ${first.chords.root} majmin ${first.chords.majmin}` : '') +
+      `  ‖ par/100 ${first?.score.parallelsPer100} short(lead) ${first?.score.shortNoteFracLead} rests/bar ${first?.score.restsPerBarLead}`,
+  )
+  results.push(entry)
+}
+
+// ── Aggregates ───────────────────────────────────────────────────────────
+
+const ok = results.filter((r) => !r.error)
+const avg = (rows, get) => round(mean(rows.map(get).filter((x) => typeof x === 'number')), 4)
+const synth = ok.filter((r) => r.kind === 'synth')
+const MELODY = ['rawPitch', 'rawChroma', 'overall', 'voicingRecall', 'voicingFalseAlarm', 'noteF1', 'noteF1Loose', 'noteF1Chroma', 'noteF1Offset']
+const CHORDS = ['root', 'majmin', 'relativeConfusion', 'segmentation', 'changesPerMinute']
+const SCORE = ['validBars', 'rangeOutBacking', 'rangeOutLead', 'parallelsPer100', 'crossingFrac', 'spacingFrac', 'harshFrac', 'meanLeapBacking', 'bigLeapFracBacking', 'shortNoteFracLead', 'shortNoteFracBacking', 'restsPerBarLead', 'shortRestsPerBarLead', 'notesPerBarBacking', 'backingInChord']
+const aggregate = {
+  frontEnd: {
+    melody: Object.fromEntries(MELODY.map((k) => [k, avg(synth, (r) => r.frontEnd?.melody?.[k])])),
+    chords: Object.fromEntries(CHORDS.map((k) => [k, avg(synth, (r) => r.frontEnd?.chords?.[k])])),
+    beats: { beatF: avg(synth, (r) => r.frontEnd?.beats?.beatF), beatFAnyLevel: avg(synth, (r) => r.frontEnd?.beats?.beatFAnyLevel) },
+  },
+  voicings: Object.fromEntries(
+    voicings.map((v) => [
+      v,
+      {
+        melody: Object.fromEntries(MELODY.map((k) => [k, avg(synth, (r) => r.voicings[v]?.melody?.[k])])),
+        chords: Object.fromEntries(CHORDS.map((k) => [k, avg(synth, (r) => r.voicings[v]?.chords?.[k])])),
+        harmonySung: Object.fromEntries(CHORDS.map((k) => [k, avg(synth, (r) => r.voicings[v]?.harmonySung?.[k])])),
+        key: avg(synth, (r) => r.voicings[v]?.key),
+        score: Object.fromEntries(SCORE.map((k) => [k, k === 'validBars' ? avg(ok, (r) => (r.voicings[v] ? Number(r.voicings[v].score.validBars) : null)) : avg(ok, (r) => r.voicings[v]?.score?.[k])])),
+      },
+    ]),
+  ),
+  runtime: {
+    meanRtf: avg(ok, (r) => r.rtf),
+    totalWallS: round(ok.reduce((s, r) => s + r.wallMs, 0) / 1000, 1),
+    setupS: round(setupMs / 1000, 1),
+  },
+}
+
+let commit = null
+try {
+  commit = execSync('git rev-parse --short HEAD', { cwd: HERE }).toString().trim()
+} catch {}
+const report = {
+  adapter: adapterName,
+  commit,
+  date: new Date().toISOString(),
+  machine: { cpu: cpus()[0]?.model, cores: cpus().length, memGB: round(totalmem() / 2 ** 30, 1), node: process.version, platform: process.platform },
+  voicings,
+  reuseAnalysis: flag('reuse-analysis'),
+  aggregate,
+  songs: results,
+}
+writeFileSync(join(out, 'results.json'), JSON.stringify(report, null, 1))
+
+// ── Summary ──────────────────────────────────────────────────────────────
+
+const f = (x) => (x === null || x === undefined ? '–' : typeof x === 'number' ? String(round(x, 3)) : String(x))
+const lines = []
+lines.push(`# Arranger bench — ${adapterName} @ ${commit ?? '?'}`, '', `${report.date} · ${report.machine.cpu} (${report.machine.cores} threads) · ${ok.length}/${results.length} songs ok · voicings ${voicings.join(', ')}`, '')
+lines.push('## Front end (synthetic songs with truth; raw output before the arranger)', '')
+lines.push('| song | melody RPA | RCA | VR | VFA | noteF1 50ms | noteF1 150ms | chords root | majmin | rel. conf. | seg | beat F | beat F any |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|')
+for (const r of synth) {
+  const m = r.frontEnd?.melody ?? {}
+  const c = r.frontEnd?.chords ?? {}
+  const b = r.frontEnd?.beats ?? {}
+  lines.push(`| ${r.id} | ${f(m.rawPitch)} | ${f(m.rawChroma)} | ${f(m.voicingRecall)} | ${f(m.voicingFalseAlarm)} | ${f(m.noteF1)} | ${f(m.noteF1Loose)} | ${f(c.root)} | ${f(c.majmin)} | ${f(c.relativeConfusion)} | ${f(c.segmentation)} | ${f(b.beatF)} | ${f(b.beatFAnyLevel)} |`)
+}
+const fe = aggregate.frontEnd
+lines.push(`| **mean** | ${f(fe.melody.rawPitch)} | ${f(fe.melody.rawChroma)} | ${f(fe.melody.voicingRecall)} | ${f(fe.melody.voicingFalseAlarm)} | ${f(fe.melody.noteF1)} | ${f(fe.melody.noteF1Loose)} | ${f(fe.chords.root)} | ${f(fe.chords.majmin)} | ${f(fe.chords.relativeConfusion)} | ${f(fe.chords.segmentation)} | ${f(fe.beats.beatF)} | ${f(fe.beats.beatFAnyLevel)} |`, '')
+for (const v of voicings) {
+  lines.push(`## Arrangement: ${v}`, '')
+  lines.push('Written tune and chord symbols vs truth (synthetic songs):', '')
+  lines.push('| song | RPA | RCA | noteF1 150ms | noteF1 chroma | symbols root | symbols majmin | sung root | sung majmin | key |', '|---|---|---|---|---|---|---|---|---|---|')
+  for (const r of synth) {
+    const x = r.voicings[v]
+    if (!x) continue
+    lines.push(`| ${r.id} | ${f(x.melody?.rawPitch)} | ${f(x.melody?.rawChroma)} | ${f(x.melody?.noteF1Loose)} | ${f(x.melody?.noteF1Chroma)} | ${f(x.chords?.root)} | ${f(x.chords?.majmin)} | ${f(x.harmonySung?.root)} | ${f(x.harmonySung?.majmin)} | ${f(x.key)} |`)
+  }
+  const a = aggregate.voicings[v]
+  lines.push(`| **mean** | ${f(a.melody.rawPitch)} | ${f(a.melody.rawChroma)} | ${f(a.melody.noteF1Loose)} | ${f(a.melody.noteF1Chroma)} | ${f(a.chords.root)} | ${f(a.chords.majmin)} | ${f(a.harmonySung.root)} | ${f(a.harmonySung.majmin)} | ${f(a.key)} |`, '')
+  lines.push('Score quality (all songs):', '')
+  lines.push('| song | bars ok | range out (backing) | parallels /100 | crossing | spacing | harsh | mean leap | short notes (lead) | rests/bar (lead) | notes/bar (backing) | backing in chord |', '|---|---|---|---|---|---|---|---|---|---|---|---|')
+  for (const r of ok) {
+    const s = r.voicings[v]?.score
+    if (!s) continue
+    lines.push(`| ${r.id} | ${s.validBars ? 'yes' : 'NO'} | ${f(s.rangeOutBacking)} | ${f(s.parallelsPer100)} | ${f(s.crossingFrac)} | ${f(s.spacingFrac)} | ${f(s.harshFrac)} | ${f(s.meanLeapBacking)} | ${f(s.shortNoteFracLead)} | ${f(s.restsPerBarLead)} | ${f(s.notesPerBarBacking)} | ${f(s.backingInChord)} |`)
+  }
+  const s = a.score
+  lines.push(`| **mean** | ${f(s.validBars)} | ${f(s.rangeOutBacking)} | ${f(s.parallelsPer100)} | ${f(s.crossingFrac)} | ${f(s.spacingFrac)} | ${f(s.harshFrac)} | ${f(s.meanLeapBacking)} | ${f(s.shortNoteFracLead)} | ${f(s.restsPerBarLead)} | ${f(s.notesPerBarBacking)} | ${f(s.backingInChord)} |`, '')
+}
+lines.push('## Runtime', '', '| song | audio s | wall s | RTF | stages (s) |', '|---|---|---|---|---|')
+for (const r of ok) lines.push(`| ${r.id} | ${r.seconds} | ${(r.wallMs / 1000).toFixed(1)} | ${r.rtf} | ${Object.entries(r.stages).map(([k, ms]) => `${k} ${(ms / 1000).toFixed(1)}`).join(', ')} |`)
+lines.push('', `Model setup ${aggregate.runtime.setupS} s; mean RTF ${aggregate.runtime.meanRtf}; total ${aggregate.runtime.totalWallS} s.`)
+for (const r of results.filter((x) => x.error)) lines.push('', `**${r.id} failed:** ${r.error}`)
+writeFileSync(join(out, 'summary.md'), `${lines.join('\n')}\n`)
+console.log(`\nwrote ${join(out, 'results.json')} and summary.md`)
