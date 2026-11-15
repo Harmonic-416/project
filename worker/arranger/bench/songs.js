@@ -93,7 +93,7 @@ export const REAL = [
     page: 'https://commons.wikimedia.org/wiki/File:Love_In_Vain_Blues_-_Colin_Ross_Band,_2004.ogg',
     license: 'CC BY-SA 3.0 (Colin Ross)',
     ext: 'ogg',
-    sha256: null,
+    sha256: 'e61eb3799193833afb3a94bdc19a305f9dcc73bdbeb063b6ae0ab35ff726ea2b',
   },
   {
     id: 'welcome_to_the_war',
@@ -102,7 +102,7 @@ export const REAL = [
     page: "https://commons.wikimedia.org/wiki/File:Welcome_to_the_War_(It's_Over).ogg",
     license: 'CC BY-SA 3.0 (Geoffrey Benjamin Chew, Timothy Ray Tarkelly)',
     ext: 'ogg',
-    sha256: null,
+    sha256: '4211234f150a943babb872c4fd4f6baaa7278c6e84cf216d4283baed3d893603',
   },
   {
     id: 'parini_na',
@@ -111,6 +111,6 @@ export const REAL = [
     page: 'https://commons.wikimedia.org/wiki/File:Parini_Na!_by_Clark_Aranilla.ogg',
     license: 'CC BY-SA 4.0 (Clark Aranilla et al.)',
     ext: 'ogg',
-    sha256: null,
+    sha256: 'c4ab0391dd3ddf34d3fdc7b467b354921a33351b755a22a0fe99c79919e578c2',
   },
 ]

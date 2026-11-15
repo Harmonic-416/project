@@ -10,11 +10,15 @@ import { beatMetrics, chordMetrics, keyScore, mean, melodyMetrics, round, scoreM
  * Runs an arranger (an adapter, bench/adapters/<name>.js) on the test set
  * and scores it:
  *   npm run bench -- [--adapter baseline] [--songs id,id] [--voicings solo_ttbb,ttbb,satb,tb]
- *                    [--out dir] [--reuse-analysis] [--synth-only]
+ *                    [--out dir] [--reuse-analysis] [--analysis-from dir] [--synth-only]
+ *                    [--adapter-path file.js]
  * Writes <out>/results.json, <out>/summary.md and <out>/<song>.<voicing>.musicxml
  * (default out: bench/out/<adapter>). Build the set first: npm run bench:build.
  * --reuse-analysis: reuse the front end's saved analysis (<out>/analysis/)
  * when the adapter supports it, to iterate on the back end in seconds.
+ * --analysis-from <dir>: reuse the analyses in <dir> instead (e.g. the
+ * committed bench/results/baseline/analysis, so a back-end branch never
+ * needs to run the models).
  */
 
 const HERE = new URL('./', import.meta.url).pathname
@@ -79,7 +83,10 @@ function written(score, output) {
 const results = []
 for (const song of songs) {
   const audioPath = join(HERE, 'data', song.audio)
-  const truth = song.truth ? JSON.parse(readFileSync(join(HERE, 'data', song.truth), 'utf8')) : null
+  // Truth: the synthetic songs' own, or a hand annotation in bench/truth/<id>.json (any of melody, chords, beats, key; times in seconds of the file).
+  const annotation = join(HERE, 'truth', `${song.id}.json`)
+  const truthFile = song.truth ? join(HERE, 'data', song.truth) : existsSync(annotation) ? annotation : null
+  const truth = truthFile ? JSON.parse(readFileSync(truthFile, 'utf8')) : null
   console.log(`\n▶ ${song.id} (${song.seconds.toFixed(0)} s)`)
   t0 = Date.now()
   let res
@@ -88,9 +95,9 @@ for (const song of songs) {
       audioPath,
       title: song.title,
       voicings,
-      truthPath: song.truth ? join(HERE, 'data', song.truth) : null,
-      analysisFile: join(out, 'analysis', `${song.id}.json`),
-      reuseAnalysis: flag('reuse-analysis'),
+      truthPath: song.truth ? truthFile : null,
+      analysisFile: join(opt('analysis-from') ? resolve(opt('analysis-from')) : join(out, 'analysis'), `${song.id}.json`),
+      reuseAnalysis: flag('reuse-analysis') || Boolean(opt('analysis-from')),
     })
   } catch (err) {
     console.error(`  failed: ${err.stack ?? err}`)
@@ -102,9 +109,9 @@ for (const song of songs) {
   if (truth && res.diagnostics) {
     const d = res.diagnostics
     entry.frontEnd = {
-      ...(d.melody ? { melody: melodyMetrics(truth.melody, d.melody) } : {}),
-      ...(d.chords ? { chords: chordMetrics(truth.chords, d.chords) } : {}),
-      ...(d.beats ? { beats: beatMetrics(truth.beats, d.beats) } : {}),
+      ...(d.melody && truth.melody ? { melody: melodyMetrics(truth.melody, d.melody) } : {}),
+      ...(d.chords && truth.chords ? { chords: chordMetrics(truth.chords, d.chords) } : {}),
+      ...(d.beats && truth.beats ? { beats: beatMetrics(truth.beats, d.beats) } : {}),
     }
   }
   for (const voicing of voicings) {
@@ -116,11 +123,11 @@ for (const song of songs) {
     const v = { score: scoreMetrics(score, { melodyPart: o.melodyPart }) }
     if (truth) {
       const w = written(score, o)
-      v.melody = melodyMetrics(truth.melody, w.melody)
-      v.chords = chordMetrics(truth.chords, w.chords)
-      v.harmonySung = chordMetrics(truth.chords, w.sung)
-      if (o.key) v.key = keyScore(truth.key, { tonic: (((o.key.tonic - o.transpose) % 12) + 12) % 12, minor: o.key.minor })
-      if (voicing === voicings[0]) v.chordsWritten = w.chords.map((c) => `${c.start.toFixed(1)} ${label(c)}`).slice(0, 40).join(' | ')
+      if (truth.melody) v.melody = melodyMetrics(truth.melody, w.melody)
+      if (truth.chords) v.chords = chordMetrics(truth.chords, w.chords)
+      if (truth.chords) v.harmonySung = chordMetrics(truth.chords, w.sung)
+      if (o.key && truth.key) v.key = keyScore(truth.key, { tonic: (((o.key.tonic - o.transpose) % 12) + 12) % 12, minor: o.key.minor })
+      if (voicing === voicings[0] && truth.chords) v.chordsWritten = w.chords.map((c) => `${c.start.toFixed(1)} ${label(c)}`).slice(0, 40).join(' | ')
     }
     entry.voicings[voicing] = v
   }
@@ -138,7 +145,8 @@ for (const song of songs) {
 
 const ok = results.filter((r) => !r.error)
 const avg = (rows, get) => round(mean(rows.map(get).filter((x) => typeof x === 'number')), 4)
-const synth = ok.filter((r) => r.kind === 'synth')
+const synth = ok.filter((r) => r.kind === 'synth') // means over these, so runs stay comparable
+const truthRows = ok.filter((r) => r.kind === 'synth' || r.frontEnd || Object.values(r.voicings).some((v) => v.melody || v.chords)) // rows: annotated real songs too
 const MELODY = ['rawPitch', 'rawChroma', 'overall', 'voicingRecall', 'voicingFalseAlarm', 'noteF1', 'noteF1Loose', 'noteF1Chroma', 'noteF1Offset']
 const CHORDS = ['root', 'majmin', 'relativeConfusion', 'segmentation', 'changesPerMinute']
 const SCORE = ['validBars', 'rangeOutBacking', 'rangeOutLead', 'parallelsPer100', 'crossingFrac', 'spacingFrac', 'harshFrac', 'meanLeapBacking', 'bigLeapFracBacking', 'shortNoteFracLead', 'shortNoteFracBacking', 'restsPerBarLead', 'shortRestsPerBarLead', 'notesPerBarBacking', 'backingInChord']
@@ -188,9 +196,9 @@ writeFileSync(join(out, 'results.json'), JSON.stringify(report, null, 1))
 const f = (x) => (x === null || x === undefined ? '–' : typeof x === 'number' ? String(round(x, 3)) : String(x))
 const lines = []
 lines.push(`# Arranger bench — ${adapterName} @ ${commit ?? '?'}`, '', `${report.date} · ${report.machine.cpu} (${report.machine.cores} threads) · ${ok.length}/${results.length} songs ok · voicings ${voicings.join(', ')}`, '')
-lines.push('## Front end (synthetic songs with truth; raw output before the arranger)', '')
+lines.push('## Front end (songs with truth; raw output before the arranger; means over synthetic songs)', '')
 lines.push('| song | melody RPA | RCA | VR | VFA | noteF1 50ms | noteF1 150ms | chords root | majmin | rel. conf. | seg | beat F | beat F any |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|')
-for (const r of synth) {
+for (const r of truthRows) {
   const m = r.frontEnd?.melody ?? {}
   const c = r.frontEnd?.chords ?? {}
   const b = r.frontEnd?.beats ?? {}
@@ -200,9 +208,9 @@ const fe = aggregate.frontEnd
 lines.push(`| **mean** | ${f(fe.melody.rawPitch)} | ${f(fe.melody.rawChroma)} | ${f(fe.melody.voicingRecall)} | ${f(fe.melody.voicingFalseAlarm)} | ${f(fe.melody.noteF1)} | ${f(fe.melody.noteF1Loose)} | ${f(fe.chords.root)} | ${f(fe.chords.majmin)} | ${f(fe.chords.relativeConfusion)} | ${f(fe.chords.segmentation)} | ${f(fe.beats.beatF)} | ${f(fe.beats.beatFAnyLevel)} |`, '')
 for (const v of voicings) {
   lines.push(`## Arrangement: ${v}`, '')
-  lines.push('Written tune and chord symbols vs truth (synthetic songs):', '')
+  lines.push('Written tune, chord symbols and sung harmony vs truth (means over synthetic songs):', '')
   lines.push('| song | RPA | RCA | noteF1 150ms | noteF1 chroma | symbols root | symbols majmin | sung root | sung majmin | key |', '|---|---|---|---|---|---|---|---|---|---|')
-  for (const r of synth) {
+  for (const r of truthRows) {
     const x = r.voicings[v]
     if (!x) continue
     lines.push(`| ${r.id} | ${f(x.melody?.rawPitch)} | ${f(x.melody?.rawChroma)} | ${f(x.melody?.noteF1Loose)} | ${f(x.melody?.noteF1Chroma)} | ${f(x.chords?.root)} | ${f(x.chords?.majmin)} | ${f(x.harmonySung?.root)} | ${f(x.harmonySung?.majmin)} | ${f(x.key)} |`)
