@@ -35,7 +35,7 @@ const SOUND_FONT = `${import.meta.env.BASE_URL}soundfont/sonivox.sf3`
  * tempo marks show the tempo being played. `controlsDisabled` locks both
  * (a Trouble spots run keeps the speed it started with).
  */
-const GuitarScore = forwardRef(function GuitarScore({ score, songKey, trackIndexes = [0], onApi, onSpeedChange, onManualTempoChange, passageTempo = null, onPassageTempoChange, controlsDisabled, userId, catalogSongId, client, settingsHost, hideControls = false, sectionFocused = false, backingActive = false }, ref) {
+const GuitarScore = forwardRef(function GuitarScore({ score, songKey, trackIndexes = [0], onApi, onSpeedChange, onManualTempoChange, passageTempo = null, onPassageTempoChange, controlsDisabled, userId, catalogSongId, client, settingsHost, hideControls = false, sectionFocused = false, backingActive = false, readOnly = false }, ref) {
   const followEnabledRef = useRef(false)
   const scrollRef = useRef(null)
   const surfaceRef = useRef(null)
@@ -98,13 +98,13 @@ const GuitarScore = forwardRef(function GuitarScore({ score, songKey, trackIndex
 
   useEffect(() => {
     const api = new alphaTab.AlphaTabApi(surfaceRef.current, {
-      core: { fontDirectory: FONT_DIRECTORY, includeNoteBounds: true },
+      core: { fontDirectory: FONT_DIRECTORY, includeNoteBounds: true, useWorkers: !readOnly, enableLazyLoading: !readOnly },
       // Staff flags decide what shows (loadGuitarNotation turns on tab + notation).
       display: { scale: scrollRef.current.clientWidth < 480 ? 0.65 : 0.9, barsPerRow: scrollRef.current.clientWidth < 480 ? 1 : -1, layoutMode: alphaTab.LayoutMode.Page },
       // Song identity lives in the workspace header; keep the first staff in view.
       notation: { elements: { scoreTitle: false, scoreSubTitle: false, scoreArtist: false, scoreAlbum: false, scoreWords: false, scoreMusic: false, scoreWordsAndMusic: false } },
       player: {
-        playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
+        playerMode: readOnly ? alphaTab.PlayerMode.Disabled : alphaTab.PlayerMode.EnabledSynthesizer,
         soundFont: SOUND_FONT,
         scrollElement: scrollRef.current,
         enableCursor: true,
@@ -156,7 +156,7 @@ const GuitarScore = forwardRef(function GuitarScore({ score, songKey, trackIndex
       api.destroy()
       apiRef.current = null
     }
-  }, [drawTempoMarks, revealBar, retry])
+  }, [drawTempoMarks, revealBar, retry, readOnly])
 
   const trackKey = trackIndexes.join(',')
   useEffect(() => {
@@ -227,7 +227,7 @@ const GuitarScore = forwardRef(function GuitarScore({ score, songKey, trackIndex
         <div className="guitar-score__surface" ref={surfaceRef} />
       </div>
       {error && <GuitarFeedback kind="error" onRetry={() => { setError(null); drawnRef.current = false; setRetry((n) => n + 1) }} retryLabel="Retry player">The guitar player could not load. Check your connection and try again.</GuitarFeedback>}
-      <p className="guitar-score__status">{sectionFocused ? 'Use the transport to move within the selected bars.' : 'Click a note to seek. Drag across the score to select a passage.'}</p>
+      {!readOnly && <p className="guitar-score__status">{sectionFocused ? 'Use the transport to move within the selected bars.' : 'Click a note to seek. Drag across the score to select a passage.'}</p>}
 
     </div>
   )

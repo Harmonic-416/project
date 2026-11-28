@@ -25,6 +25,7 @@ import { recordStars } from '../feedback/progress.js'
 import TakeSummary from './TakeSummary.jsx'
 import { tapNote } from '../learn/usePlayback.js'
 import { summarizeTake } from '../practice/takeSummary.js'
+import { compressTiming } from '../../guitar/song/follow/recordingTiming.js'
 
 const SUNG_CLASS = 'practice-note--sung'
 const MISSED_CLASS = 'practice-note--missed'
@@ -68,6 +69,8 @@ function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabas
   const [armed, setArmed] = useState(false)
   const [result, setResult] = useState(null)
   const [recording, setRecording] = useState(null)
+  const [timing, setTiming] = useState(null)
+  const timingFrames = useRef([])
   const [notes, setNotes] = useState(null) // { hit, missed, total }
   const [samples, setSamples] = useState([])
   const [take, setTake] = useState(null) // summarizeTake(...) for the last finished attempt
@@ -122,7 +125,11 @@ function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabas
     [melody, overlay, judgedLine, gradeOnStaff],
   )
 
-  const mic = useMicPitch({ getTime: getTransportSeconds, onSample: handleSample })
+  const handleRecordingFrame = useCallback((recorded, score) => {
+    const frames = timingFrames.current
+    if (!frames.length || recorded - frames.at(-1)[0] >= 0.04) frames.push([recorded, score])
+  }, [])
+  const mic = useMicPitch({ getTime: getTransportSeconds, onSample: handleSample, onRecordingFrame: handleRecordingFrame })
 
   const { startWithMicrophone } = usePracticeOnboarding()
   useOnboardingBusy(['listening', 'requesting'].includes(mic.status))
@@ -130,6 +137,8 @@ function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabas
     if (startWithMicrophone && !(await startWithMicrophone())) return
     setResult(null)
     setRecording(null)
+    setTiming(null)
+    timingFrames.current = []
     setNotes(null)
     setTake(null)
     clearNoteMarks()
@@ -167,10 +176,14 @@ function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabas
     )
     liveJudgeRef.current = null
     setRecording(blob)
+    const frames = timingFrames.current
+    const last = frames.at(-1)
+    const full = last && Math.abs(playback.duration - last[1]) <= 0.12
+    setTiming(blob && frames.length > 1 && full && !shareSong?.shift ? compressTiming(frames) : null)
     setSamples(sung)
     setNotes(judged)
     setResult(scoreAttempt(sung, melody))
-  }, [melody, mic, playback, scoreModel, overlay, judgedLine, gradeOnStaff])
+  }, [melody, mic, playback, scoreModel, overlay, judgedLine, gradeOnStaff, shareSong?.shift])
 
   // Playback reaching the end (or Stop) ends the attempt. Deferred a tick so
   // the state updates in finishAttempt don't cascade inside this effect.
@@ -319,6 +332,8 @@ function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabas
             samples={samples}
             accuracy={result.accuracy}
             recording={recording}
+            timing={timing}
+            fullRun={Boolean(timing)}
             verdicts={notes?.verdicts ?? null}
             session={session}
           />

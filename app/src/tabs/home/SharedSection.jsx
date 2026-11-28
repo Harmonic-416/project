@@ -6,6 +6,7 @@ import { Person } from './FriendsSection.jsx'
 import { namesList, percent, songMeta, timeAgo } from './homeFormat.js'
 import { CommentIcon } from './homeIcons.jsx'
 import { InstrumentArt } from './ProgressSection.jsx'
+import RehearsalOffer from '../shared/RehearsalOffer.jsx'
 
 const INSTRUMENT = { guitar: 'Guitar', voice: 'Vocal' }
 
@@ -42,6 +43,7 @@ export function InboxSection({ inbox, error, myId, limit = null, onOpenAttempt, 
             onChanged()
           }}
           onChanged={onChanged}
+          rehearsalOffer={item.has_recording && <RehearsalOffer supabase={supabase} attemptId={item.attempt_id} instrument={item.instrument} />}
         />
       ))}
     </ul>
@@ -93,7 +95,7 @@ export function SentSection({ sent, error, friends, myId, limit = null, onOpenAt
   )
 }
 
-function AttemptItem({ title, instrument, meta, header, isNew, commentCount, attemptId, myId, isOwner, openLabel, onOpen, onThreadOpened, onChanged }) {
+function AttemptItem({ title, instrument, meta, header, isNew, commentCount, attemptId, myId, isOwner, openLabel, onOpen, onThreadOpened, onChanged, rehearsalOffer }) {
   const [threadOpen, setThreadOpen] = useState(false)
 
   return (
@@ -126,6 +128,7 @@ function AttemptItem({ title, instrument, meta, header, isNew, commentCount, att
           </div>
         </div>
       </div>
+      {rehearsalOffer}
       {threadOpen && <AttemptThread attemptId={attemptId} myId={myId} isOwner={isOwner} onChanged={onChanged} />}
     </li>
   )

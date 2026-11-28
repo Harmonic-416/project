@@ -4,6 +4,7 @@ import OnboardingProvider from './ui/onboarding/OnboardingProvider.jsx'
 import { shouldShowWelcome } from './ui/onboarding/onboardingStore.js'
 import HomeTab from './tabs/home/HomeTab.jsx'
 import GuitarTab from './tabs/guitar/GuitarTab.jsx'
+import { readRehearsalLink } from './tabs/shared/songRehearsal.js'
 import VocalTab from './tabs/vocal/VocalTab.jsx'
 import SocialTab from './tabs/social/SocialTab.jsx'
 import { useSession } from './auth/useSession.js'
@@ -68,6 +69,7 @@ function takeInvite() {
 const tabForInstrument = (instrument) => (instrument === 'guitar' ? 'guitar' : 'vocal')
 
 function App() {
+  const [openedAt] = useState(Date.now)
   const [firstOpen] = useState(() => shouldShowWelcome(window.location.href))
   const [destination, setDestination] = useState({ tab: null, sequence: 0 })
   const [sharedAttempt, setSharedAttempt] = useState(takeSharedAttempt)
@@ -77,10 +79,14 @@ function App() {
   const [scoreToImport, setScoreToImport] = useState(null)
   // A song whose practice sessions Home wants shown (Vocal tab): { songId, songFingerprint, songTitle }.
   const [sessionsToOpen, setSessionsToOpen] = useState(null)
-  const [activeTab, setActiveTab] = useState(invite ? 'social' : (sharedAttempt?.tab ?? 'home'))
+  const [rehearsalLink] = useState(readRehearsalLink)
+  const [activeTab, setActiveTab] = useState(invite ? 'social' : (sharedAttempt?.tab ?? rehearsalLink?.tab ?? 'home'))
   // One session for the whole app: Home owns the sign-in UI, the instrument
   // tabs only read `auth.user` to decide what they may save.
   const auth = useSession()
+  const accountCreated = Date.parse(auth.user?.created_at)
+  const lastSignIn = Date.parse(auth.user?.last_sign_in_at)
+  const returningAccount = lastSignIn - accountCreated > 60_000 || openedAt - accountCreated > 86_400_000
   // Guitar → Learn's progress follows the account (signing in merges it, signing out clears it here).
   const learnProgressVersion = useLearnProgressSync(auth.user?.id ?? null)
   // Song files opened from a file are kept on the device and, signed in, on the account (useMyFilesSync.js).
@@ -146,7 +152,8 @@ function App() {
   }
 
   return (
-    <OnboardingProvider initialWelcome={firstOpen && !sharedAttempt && !invite} onDestination={openWelcomeDestination}>
+    <OnboardingProvider initialWelcome={firstOpen && !sharedAttempt && !invite && !rehearsalLink}
+      ready={auth.ready !== false} returningAccount={returningAccount} onDestination={openWelcomeDestination}>
       <div className="app">
         <main className="content">
           <ActiveComponent

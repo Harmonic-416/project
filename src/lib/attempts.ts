@@ -62,6 +62,7 @@ export interface SharedAttempt {
   full_run: boolean | null
   /** Guitar runs with a recording (0018): follows the recording along the song, so a viewer's cursor can. */
   timing: TimingPoint[] | null
+  rehearsal_guide?: string | null
   guitar_shift?: number
 }
 
@@ -90,6 +91,7 @@ export interface NewSharedAttempt {
   fullRun?: boolean | null
   /** Guitar runs with a recording (0018): where in the song the recording is. */
   timing?: TimingPoint[] | null
+  rehearsalGuide?: string
   guitarShift?: number
 }
 
@@ -211,6 +213,7 @@ async function insertAttempt(
       full_run: attempt.fullRun ?? null,
       // Only written when there is some, so Vocal attempts don't depend on 0018.
       ...(attempt.timing ? { timing: attempt.timing } : {}),
+      ...(attempt.rehearsalGuide ? { rehearsal_guide: attempt.rehearsalGuide } : {}),
       ...(attempt.instrument === 'guitar' && attempt.guitarShift ? { guitar_shift: attempt.guitarShift } : {}),
     })
     .select()
@@ -285,6 +288,7 @@ export async function listSongAttempts(
     .from('shared_attempt')
     .select(columns)
     .eq('user_id', attempt.user_id)
+    .is('rehearsal_guide', null)
     .eq('instrument', attempt.instrument ?? 'voice')
   query = attempt.song_id ? query.eq('song_id', attempt.song_id) : query.eq('song_fingerprint', attempt.song_fingerprint ?? '')
   const { data, error } = await query.order('created_at', { ascending: false }).limit(limit)

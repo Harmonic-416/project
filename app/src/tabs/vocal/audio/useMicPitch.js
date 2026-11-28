@@ -15,7 +15,7 @@ const UI_INTERVAL_MS = 50
  * `dynamics` is how loud the singing is and which way it is going
  * ({ db, trend }, audio/dynamics.js), or null while nothing is sung.
  */
-export function useMicPitch({ getTime, onSample }) {
+export function useMicPitch({ getTime, onSample, onRecordingFrame }) {
   const [status, setStatus] = useState('idle') // idle | requesting | listening | error
   const [error, setError] = useState(null)
   const [current, setCurrent] = useState(null)
@@ -24,11 +24,13 @@ export function useMicPitch({ getTime, onSample }) {
   const samplesRef = useRef([])
   const getTimeRef = useRef(getTime)
   const onSampleRef = useRef(onSample)
+  const onRecordingFrameRef = useRef(onRecordingFrame)
 
   useEffect(() => {
     getTimeRef.current = getTime
     onSampleRef.current = onSample
-  }, [getTime, onSample])
+    onRecordingFrameRef.current = onRecordingFrame
+  }, [getTime, onSample, onRecordingFrame])
 
   const stop = useCallback(
     () =>
@@ -86,6 +88,7 @@ export function useMicPitch({ getTime, onSample }) {
       const buffer = new Float32Array(analyser.fftSize)
 
       let recorder = null
+      let recordingStart = null
       const chunks = []
       if (typeof MediaRecorder !== 'undefined') {
         try {
@@ -95,6 +98,7 @@ export function useMicPitch({ getTime, onSample }) {
             if (event.data.size) chunks.push(event.data)
           }
           recorder.onerror = (event) => console.warn('MediaRecorder error', event.error ?? event)
+          recordingStart = performance.now()
           recorder.start(250)
         } catch (err) {
           console.warn('MediaRecorder unavailable, pitch tracking only', err)
@@ -109,6 +113,10 @@ export function useMicPitch({ getTime, onSample }) {
         analyser.getFloatTimeDomainData(buffer)
         const result = tracker.analyze(buffer, ctx.sampleRate)
         const now = performance.now()
+        if (recordingStart !== null && onRecordingFrameRef.current) {
+          const time = getTimeRef.current()
+          if (time !== null) onRecordingFrameRef.current((now - recordingStart) / 1000, time)
+        }
         if (result) {
           // On the wall clock: the score clock stands still between runs.
           const level = loudness.push(now / 1000, result.rms)
