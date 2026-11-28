@@ -61,6 +61,7 @@ export async function listRecentAttempts(supabase: SupabaseClient, limit = 200):
   const { data, error } = await supabase
     .from('shared_attempt')
     .select(SUMMARY_COLUMNS)
+    .is('rehearsal_guide', null)
     .order('created_at', { ascending: false })
     .limit(limit)
   if (error) throw error
@@ -72,6 +73,7 @@ export async function getLatestAttempt(supabase: SupabaseClient): Promise<Shared
   const { data, error } = await supabase
     .from('shared_attempt')
     .select('*')
+    .is('rehearsal_guide', null)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle()

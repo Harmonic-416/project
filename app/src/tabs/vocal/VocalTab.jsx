@@ -6,9 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './theme/vocalTheme.css'
 import './theme/motion.css'
 import './VocalTab.css'
-import SongLibrary from './components/SongLibrary.jsx'
 import SongCardMeta from './components/SongCardMeta.jsx'
 import OnlineSongs from './components/OnlineSongs.jsx'
+import SongRehearsals from '../shared/SongRehearsals.jsx'
 import NotationUploader from './components/NotationUploader.jsx'
 import SheetMusicViewer from './components/SheetMusicViewer.jsx'
 import PlaybackControls from './components/PlaybackControls.jsx'
@@ -700,7 +700,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
     if (view === 'library') {
       return (
         <div className="song-library-page">
-          <header className="hm-hero">
+          <header className="hm-hero rehearsal-library-only">
             <span className="hm-hero__badge" aria-hidden="true">
               <Mic size="1.1em" aria-hidden="true" />
             </span>
@@ -710,7 +710,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
             </div>
           </header>
 
-          <div className="song-quick">
+          <div className="song-quick rehearsal-library-only">
             <SongQuickAction kind="search" icon={Search} label="Search songs" description="Browse the online song catalog" onClick={() => setView('search')} />
             <SongQuickAction
               kind="sessions"
@@ -725,6 +725,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
             />
           </div>
 
+          <div className="rehearsal-library-only">
           <h2 className="song-library-heading">My songs</h2>
           <MySongs
             instrument="voice"
@@ -736,11 +737,11 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
             emptyText="Songs you open from a file are kept here. Add your first with the box at the bottom of this page."
           />
 
-          <h2 className="song-library-heading">Built-in songs</h2>
-          <TipAnchor id="vocal.songs">
-            <SongLibrary songs={songLibrary} onSelectSong={(song) => { markActive?.(); handleSongSelected(song) }} renderMeta={renderSongMeta} />
-          </TipAnchor>
-          <div className="song-upload">
+          </div>
+          <h2 className="song-library-heading rehearsal-library-only">Built-in songs and rehearsals</h2>
+            <SongRehearsals key={userId} userId={userId} supabase={supabase} instrument="voice"
+              songs={songLibrary} onSelectSong={(song) => { markActive?.(); handleSongSelected(song) }} renderMeta={renderSongMeta} tip="vocal.songs" />
+          <div className="song-upload rehearsal-library-only">
             <span className="song-upload__plus" aria-hidden="true">
               ＋
             </span>
@@ -892,6 +893,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
       partId: selectedPart?.id ?? null,
       partName: selectedPart?.name ?? scoreModel?.partNames?.[0] ?? null,
       withOthers,
+      shift,
     }
 
     // What the settings sheet is set to, in one line under the mode cards.

@@ -122,3 +122,8 @@
 .song-meta__range { font-variant-numeric: tabular-nums; }
 .song-meta__stars { color: var(--v-border-strong); font-size: 0.95rem; letter-spacing: 1px; }
 .song-meta__star--on { color: var(--v-gold); }
+.song-library__rehearsal-label {
+  font-size: 0.82em;
+  font-weight: 650;
+  color: var(--v-primary, #128789);
+}

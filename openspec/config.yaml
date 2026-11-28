@@ -207,7 +207,8 @@ rules:
     - Every requirement uses a "### Requirement:" header naming it and MUST use SHALL/MUST
       (never should/may); it MUST carry at least one "#### Scenario:" with WHEN/THEN bullets.
     - Scenarios MUST use exactly four hashtags (####); three hashtags or bullets fail silently.
-    - Tie each requirement to its F#/N# id (from specifications/2-scope/requirements.md) by
+    - >-
+      Tie each requirement to its F#/N# id (from specifications/2-scope/requirements.md) by
       putting the id in the "### Requirement:" HEADER, e.g. "### Requirement: User Login (F1)"
       - uniform, greppable convention. Enabling/infra requirements with no numbered owner
       (e.g. deployment) may omit the tag.

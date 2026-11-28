@@ -4,6 +4,7 @@ import OnboardingProvider from './ui/onboarding/OnboardingProvider.jsx'
 import { shouldShowWelcome } from './ui/onboarding/onboardingStore.js'
 import HomeTab from './tabs/home/HomeTab.jsx'
 import GuitarTab from './tabs/guitar/GuitarTab.jsx'
+import { readRehearsalLink } from './tabs/shared/songRehearsal.js'
 import VocalTab from './tabs/vocal/VocalTab.jsx'
 import SocialTab from './tabs/social/SocialTab.jsx'
 import { useSession } from './auth/useSession.js'
@@ -77,7 +78,8 @@ function App() {
   const [scoreToImport, setScoreToImport] = useState(null)
   // A song whose practice sessions Home wants shown (Vocal tab): { songId, songFingerprint, songTitle }.
   const [sessionsToOpen, setSessionsToOpen] = useState(null)
-  const [activeTab, setActiveTab] = useState(invite ? 'social' : (sharedAttempt?.tab ?? 'home'))
+  const [rehearsalLink] = useState(readRehearsalLink)
+  const [activeTab, setActiveTab] = useState(invite ? 'social' : (sharedAttempt?.tab ?? rehearsalLink?.tab ?? 'home'))
   // One session for the whole app: Home owns the sign-in UI, the instrument
   // tabs only read `auth.user` to decide what they may save.
   const auth = useSession()
@@ -146,7 +148,7 @@ function App() {
   }
 
   return (
-    <OnboardingProvider initialWelcome={firstOpen && !sharedAttempt && !invite} onDestination={openWelcomeDestination}>
+    <OnboardingProvider initialWelcome={firstOpen && !sharedAttempt && !invite && !rehearsalLink} onDestination={openWelcomeDestination}>
       <div className="app">
         <main className="content">
           <ActiveComponent
