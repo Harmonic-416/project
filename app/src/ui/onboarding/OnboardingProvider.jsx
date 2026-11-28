@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { acceptMicrophone, isSeen, markSeen, readOnboarding, resetTips, setWelcome } from './onboardingStore.js'
+import { acceptMicrophone, isSeen, markSeen, readOnboarding, setWelcome } from './onboardingStore.js'
 import { STUCK_MS, TIPS } from './tips.js'
 import MicPrimer from './MicPrimer.jsx'
 import Welcome from './Welcome.jsx'
 import { OnboardingContext } from './useOnboarding.js'
 import './Tip.css'
 
-export default function OnboardingProvider({ children, initialWelcome, onDestination }) {
+export default function OnboardingProvider({ children, initialWelcome, ready = true, returningAccount = false, onDestination }) {
   const [record, setRecord] = useState(readOnboarding)
-  const [welcome, showWelcome] = useState(initialWelcome)
   const [surfaces, setSurfaces] = useState([])
   const [manual, setManual] = useState(null)
   const [deferred, setDeferred] = useState([])
@@ -19,6 +18,8 @@ export default function OnboardingProvider({ children, initialWelcome, onDestina
   const timer = useRef(null)
   const pending = useRef(null)
   const recordRef = useRef(record)
+  const automatic = ready && !returningAccount && record.automaticTips
+  const welcome = automatic && initialWelcome && record.welcome === null
   const update = useCallback((apply) => {
     recordRef.current = apply(recordRef.current)
     setRecord(recordRef.current)
@@ -47,11 +48,11 @@ export default function OnboardingProvider({ children, initialWelcome, onDestina
   const current = surfaces.findLast((surface) => surface.id !== 'guitar.song.section') ?? surfaces.at(-1)
   const stuck = Boolean(current && current === stuckSurface)
   useEffect(() => {
-    if (!welcome && current && TIPS[current.id].mainAction) {
+    if (automatic && !welcome && current && !deferred.includes(current) && !isSeen(current.id, record) && TIPS[current.id].mainAction) {
       timer.current = setTimeout(() => setStuckSurface(current), STUCK_MS)
     }
     return () => clearTimeout(timer.current)
-  }, [current, welcome])
+  }, [automatic, current, deferred, record, welcome])
 
   const decideMic = useCallback((accepted) => {
     if (accepted) update(acceptMicrophone)
@@ -85,36 +86,32 @@ export default function OnboardingProvider({ children, initialWelcome, onDestina
 
   useEffect(() => () => pending.current?.(false), [])
 
-  const tip = busy || welcome || mic ? null : manual ?? surfaces.find(
+  const guidancePaused = Boolean(!ready || busy || welcome || mic)
+  const tip = guidancePaused ? null : manual ?? (automatic ? surfaces.find(
     (surface) => !isSeen(surface.id, record) && !deferred.includes(surface),
-  )
+  ) : null)
   const closeTip = useCallback(() => {
     if (!tip) return
     update((state) => markSeen(tip.id, state))
+    setDeferred(surfaces)
     setManual(null)
-  }, [tip, update])
+  }, [surfaces, tip, update])
 
   const finishWelcome = (destination, dismissed = false) => {
     update((state) => setWelcome(dismissed ? 'dismissed' : 'done', state))
-    showWelcome(false)
     onDestination?.(destination)
   }
 
   const value = useMemo(() => ({
-    register, enterBusy, primeMicrophone, markActive, current, tip, closeTip, stuck, replayingTip: Boolean(manual),
-    showCurrentTip() {
-      if (current) setManual(current)
+    register, enterBusy, primeMicrophone, markActive, current, tip, closeTip,
+    stuck: automatic && !deferred.includes(current) && !isSeen(current?.id, record) && stuck,
+    replayingTip: Boolean(manual),
+    screenTips: [...new Map(surfaces.map((surface) => [surface.id, surface])).values()],
+    showCurrentTip(surface = current) {
+      if (!guidancePaused && surfaces.includes(surface)) setManual(surface)
     },
-    replayWelcome() {
-      showWelcome(true)
-    },
-    reset() {
-      update(resetTips)
-      setDeferred(surfaces)
-      setManual(null)
-    },
-    guidancePaused: Boolean(busy || welcome || mic),
-  }), [register, enterBusy, primeMicrophone, markActive, current, tip, closeTip, stuck, manual, update, surfaces, busy, welcome, mic])
+    guidancePaused,
+  }), [register, enterBusy, primeMicrophone, markActive, current, tip, closeTip, stuck, manual, surfaces, automatic, deferred, record, guidancePaused])
 
   return (
     <OnboardingContext.Provider value={value}>

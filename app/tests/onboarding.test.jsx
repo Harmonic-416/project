@@ -7,7 +7,7 @@ import TipAnchor from '../src/ui/onboarding/Tip.jsx'
 import HelpControl from '../src/ui/onboarding/HelpControl.jsx'
 import WaitModePlayer from '../src/tabs/vocal/components/WaitModePlayer.jsx'
 import Welcome from '../src/ui/onboarding/Welcome.jsx'
-import { markSeen, readOnboarding } from '../src/ui/onboarding/onboardingStore.js'
+import { readOnboarding } from '../src/ui/onboarding/onboardingStore.js'
 
 const vocalMic = vi.hoisted(() => ({ status: 'idle', start: vi.fn(async () => true) }))
 vi.mock('../src/tabs/vocal/audio/useMicPitch.js', () => ({ useMicPitch: () => vocalMic }))
@@ -43,7 +43,7 @@ function Practice({ busy = false, other = false, start }) {
   )
 }
 
-it('queues tips, waits through busy runs, preserves focus and remembers dismissals', () => {
+it('waits through busy runs and remembers a closed tip without immediately opening another', () => {
   const tree = (busy) => <OnboardingProvider><Practice busy={busy} /></OnboardingProvider>
   const { rerender, unmount } = render(tree(true))
   expect(screen.queryByRole('note')).toBeNull()
@@ -54,9 +54,11 @@ it('queues tips, waits through busy runs, preserves focus and remembers dismissa
   expect(screen.getByRole('note', { name: 'Practice modes' })).toBeTruthy()
   fireEvent.click(play)
   fireEvent.keyDown(play, { key: 'Escape' })
-  expect(screen.getByRole('note', { name: 'Practice section' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
   expect(screen.queryByRole('note')).toBeNull()
+  expect(readOnboarding().seen).toEqual(['guitar.song.modes'])
+  fireEvent.click(screen.getByRole('button', { name: 'Practice help' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Practice section' }))
+  fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: 'Got it' }))
   unmount()
   render(tree(false))
   expect(screen.queryByRole('note')).toBeNull()
@@ -85,31 +87,25 @@ it('keeps the same tip controls when switching between anchored and docked layou
   }
 })
 
-it('marks idle help without opening a tip, then replays and resets seen tips', () => {
+it('opens only the current page tips for returning users and closes help on navigation', () => {
   vi.useFakeTimers()
-  markSeen('guitar.song.modes')
-  markSeen('guitar.song.section')
+  localStorage.setItem('harmonic.onboarding.v1', JSON.stringify({ welcome: 'done', seen: ['guitar.song.modes'], micAccepted: false }))
   const tree = (other) => <OnboardingProvider><Practice other={other} /></OnboardingProvider>
   const { rerender } = render(tree(false))
   const help = screen.getByRole('button', { name: 'Practice help' })
-  act(() => vi.advanceTimersByTime(29_000))
+  act(() => vi.advanceTimersByTime(30_000))
   expect(help.querySelector('.onboarding-dot')).toBeNull()
-  act(() => vi.advanceTimersByTime(1_000))
-  expect(help.querySelector('.onboarding-dot')).toBeTruthy()
   expect(screen.queryByRole('note')).toBeNull()
   fireEvent.click(help)
-  expect(help.querySelector('.onboarding-dot')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Replay welcome' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Practice modes' }))
   expect(screen.getByRole('note', { name: 'Practice modes' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Reset tips' }))
-  expect(screen.queryByRole('note')).toBeNull()
-  expect(readOnboarding().seen).toEqual([])
   rerender(tree(true))
-  rerender(tree(false))
+  expect(screen.queryByRole('note')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Practice help' }))
   expect(screen.getByRole('note', { name: 'Practice modes' })).toBeTruthy()
-  act(() => vi.advanceTimersByTime(30_000))
-  expect(help.querySelector('.onboarding-dot')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Play' }))
-  expect(help.querySelector('.onboarding-dot')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Practice section' })).toBeNull()
+  expect(readOnboarding().seen).toEqual(['guitar.song.modes'])
 })
 
 it.each(['granted', 'prompt', 'denied', undefined])('primes microphone from permission %s', async (state) => {

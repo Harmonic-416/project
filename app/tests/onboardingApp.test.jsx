@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '../src/App.jsx'
 import PracticeHeaderControls from '../src/tabs/shared/PracticeHeaderControls.jsx'
 
-vi.mock('../src/auth/useSession.js', () => ({ useSession: () => ({}) }))
+const session = vi.hoisted(() => ({ current: {} }))
+vi.mock('../src/auth/useSession.js', () => ({ useSession: () => session.current }))
 vi.mock('../src/tabs/guitar/learn/useLearnProgressSync.js', () => ({ useLearnProgressSync: () => 0 }))
 vi.mock('../src/tabs/home/useMyFilesSync.js', () => ({ useMyFilesSync: () => 0 }))
 vi.mock('../src/tabs/home/HomeTab.jsx', () => ({ default: () => <h1>Home page</h1> }))
@@ -25,21 +26,31 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  session.current = {}
   localStorage.clear()
   sessionStorage.clear()
   window.history.replaceState(null, '', '/')
 })
 
-it('routes from welcome to Guitar and replays from the shared header to Vocal warm-up', () => {
+it('waits for sign-in before deciding whether to show welcome on a new browser', () => {
+  session.current = { ready: false }
+  const { rerender } = render(<App />)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  session.current = { ready: true, user: {
+    created_at: '2020-01-01T00:00:00Z', last_sign_in_at: '2020-02-01T00:00:00Z',
+  } }
+  rerender(<App />)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('routes from welcome to Guitar without replaying welcome from the help control', () => {
   render(<App />)
   const welcome = screen.getByRole('dialog', { name: 'Welcome to Harmonic' })
   fireEvent.click(within(welcome).getByRole('button', { name: 'Guitar' }))
   expect(screen.getByRole('heading', { name: 'Guitar tuner' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Practice help' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Replay welcome' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Voice' }))
-  expect(screen.getByRole('heading', { name: /^Vocal learn warm-up/ })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Practice help' })).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Replay welcome' })).toBeNull()
 })
 
 it.each([

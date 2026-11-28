@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { rehearsalRequest } from './songRehearsal.js'
+import TipAnchor from '../../ui/onboarding/Tip.jsx'
 
 export default function RehearsalOffer({ supabase, attemptId, instrument }) {
   const [candidate, setCandidate] = useState(null)
@@ -40,9 +41,9 @@ export default function RehearsalOffer({ supabase, attemptId, instrument }) {
   }
 
   return (
-    <div className="share-attempt">
+    <TipAnchor id="home.rehearsal.convert"><div className="share-attempt">
       <button type="button" className="hp-button hp-button--small" disabled={busy} onClick={start}>Convert to shared attempt</button>
       {error && <p role="alert">{error}</p>}
-    </div>
+    </div></TipAnchor>
   )
 }

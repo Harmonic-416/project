@@ -9,6 +9,7 @@ import RehearsalPlayback from './RehearsalPlayback.jsx'
 import { loadRehearsalTrack } from './rehearsalTransport.js'
 import RehearsalScore from './RehearsalScore.jsx'
 import TipAnchor from '../../ui/onboarding/Tip.jsx'
+import { useOnboardingBusy } from '../../ui/onboarding/useOnboarding.js'
 import { shareUrlFor } from '../vocal/share/sharedAttempt.js'
 import './SongRehearsals.css'
 
@@ -103,6 +104,7 @@ function RehearsalDetail({ supabase, userId, instrument, row, songs, onClose, on
   const [captureState, setCaptureState] = useState(null)
   const [fresh, setFresh] = useState(null)
   const [scoreTime, setScoreTime] = useState(null)
+  useOnboardingBusy(Boolean(captureState))
   const capture = useRef(null)
   const uploadedTake = useRef(null)
   const preview = fresh?.preview
@@ -285,13 +287,15 @@ function RehearsalDetail({ supabase, userId, instrument, row, songs, onClose, on
                 <>
               {row.source_attempt_id && <SentTake supabase={supabase} attemptId={row.source_attempt_id} inMix={sourceInMix} />}
               {data.tracks.some((track) => track.recording_path) && (
-                <RehearsalPlayback supabase={supabase} tracks={data.tracks} userId={userId} duration={duration} />
+                <TipAnchor id="songs.rehearsal.playback">
+                  <RehearsalPlayback supabase={supabase} tracks={data.tracks} userId={userId} duration={duration} />
+                </TipAnchor>
               )}
               {canRecord && (
-                <div className="rehearsal-workspace__guide">
+                <TipAnchor id="songs.rehearsal.record"><div className="rehearsal-workspace__guide">
                   <button type="button" className="rehearsal-button rehearsal-button--record" disabled={busy} onClick={record}><Mic size={17} aria-hidden="true" /> Record with guide</button>
                   <p>{useClickGuide ? 'Use headphones. Four-beat count-in, then eight bars at 100 BPM.' : 'Use headphones. The shared take starts after a four-beat count-in.'}</p>
-                </div>
+                </div></TipAnchor>
               )}
                 </>
               )}
