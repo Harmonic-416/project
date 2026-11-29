@@ -1,0 +1,398 @@
+/* The illustrated stages share their palette with the instrument navigation.
+   Live scores, pitch feedback and recording states retain their semantic colors. */
+:root {
+  --studio-ink: #211838;
+  --studio-yellow: #ffe471;
+  --studio-pink: #ff87b8;
+  --studio-orange: #ff885a;
+  --studio-mint: #56dec8;
+  --studio-lilac: #a698ff;
+  --studio-gold: #ffc649;
+  --studio-green: #a6de5b;
+  --v-bg: light-dark(#fff9ee, #1b1623);
+  --v-text: light-dark(var(--studio-ink), #fff6ed);
+  --v-font-display: 'Trebuchet MS', ui-rounded, 'Segoe UI', sans-serif;
+}
+.app {
+  --stage: #713fd7;
+  --stage-soft: #e9dcff;
+  --stage-art: url('../assets/studio/record.svg');
+  background: var(--v-bg);
+}
+.app[data-section='guitar'] {
+  --stage: #006e77;
+  --stage-soft: #a0ebdd;
+  --stage-art: url('../assets/studio/guitar.svg');
+}
+.app[data-section='vocal'] {
+  --stage: #8531a4;
+  --stage-soft: #f3c2f3;
+  --stage-art: url('../assets/studio/microphone.svg');
+}
+.app[data-section='social'] {
+  --stage: #a53358;
+  --stage-soft: #ffccbd;
+  --stage-art: url('../assets/studio/cassette.svg');
+}
+.studio-brand { display: none; }
+.app .tab-button.active { color: var(--v-text); }
+.app .tab-button.active .tab-icon { background: var(--stage-soft); color: var(--studio-ink); }
+@media (min-width: 760px) {
+  .app .tab-bar {
+    order: -1;
+    align-items: center;
+    justify-content: center;
+    min-height: 52px;
+    padding: 5px 24px;
+    border: 0;
+    border-bottom: 1px solid var(--v-border);
+    position: relative;
+    background: var(--v-card);
+  }
+  .studio-brand {
+    position: absolute;
+    left: max(24px, calc((100vw - 1120px) / 2));
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--v-text);
+    font: 900 1.4rem/1 var(--v-font-display);
+    letter-spacing: -.045em;
+  }
+  .studio-brand i {
+    width: 23px;
+    height: 28px;
+    background: linear-gradient(#008584 0 0) left center / 4px 14px,
+      linear-gradient(#8943cb 0 0) 6px center / 4px 26px,
+      linear-gradient(#e74485 0 0) 12px center / 4px 20px,
+      linear-gradient(#ef902c 0 0) right center / 4px 12px;
+    background-repeat: no-repeat;
+  }
+  .app .tab-button {
+    flex: 0 1 auto;
+    flex-direction: row;
+    border-radius: 999px;
+    padding: 5px 14px;
+    gap: 4px;
+  }
+  .app .tab-button.active { background: var(--stage-soft); color: var(--studio-ink); }
+  .app .tab-icon { width: 25px; height: 32px; }
+  .app .tab-label { font-size: .94rem; }
+}
+.app .hm-hero {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: clamp(92px, 13vw, 155px);
+  padding: 18px clamp(16px, 3vw, 32px);
+  padding-right: max(24%, 76px);
+  border-radius: 23px;
+  background: var(--stage-art) right center / auto 100% no-repeat, var(--stage);
+  /* Keep the copy on the solid field when a heading wraps. */
+  background-size: min(24%, 210px) 100%;
+  color: white;
+  box-shadow: 2px 4px 0 var(--studio-ink);
+}
+.app .hp-header .hm-hero { flex: 1 1 22rem; }
+.app .hm-hero .hm-hero__title {
+  color: white;
+  font-size: clamp(1.35rem, 3vw, 2.3rem);
+  line-height: 1.08;
+  letter-spacing: -.035em;
+}
+.app .hm-hero .hm-hero__subtitle { color: #fff8fc; }
+.app .hm-hero .hp-accent { color: var(--studio-yellow); }
+.app .hm-hero__badge { display: none; }
+.app .vlearn-hero__count { color: var(--studio-ink); background: var(--stage-soft); }
+.app :is(.hp-card,.social-card,.social-hero,.account-card,.practice-song,.rehearsal-workspace,
+  .vlevel,.arrange__step,.exercises__card,.practice__lesson,.onboarding-card) {
+  border-radius: 19px;
+  box-shadow: 1px 3px 0 color-mix(in srgb, var(--stage, #713fd7) 38%, var(--v-border));
+}
+.app :is(.hp-song,.hp-quick__card,.song-quick__item,.exercise-card,.vlevel__support) {
+  --tile: var(--studio-mint);
+  background: color-mix(in srgb, var(--tile) 77%, white);
+  color: var(--studio-ink);
+  border: 1px solid color-mix(in srgb, var(--tile) 65%, var(--studio-ink));
+  border-radius: 16px;
+  box-shadow: 1px 3px 0 var(--studio-ink);
+}
+.app :is(.hp-quick__card--vocal,.song-quick__item--sessions,.vlevel__support:nth-child(2n)) { --tile: var(--studio-lilac); }
+.app :is(.hp-songs li:nth-child(2n) .hp-song,.exercise-studio__cards li:nth-child(2) .exercise-card) { --tile: var(--studio-gold); }
+.app .exercise-studio__cards li:nth-child(3) .exercise-card { --tile: var(--studio-pink); }
+.app .exercise-studio__cards li:nth-child(4) .exercise-card { --tile: var(--studio-lilac); }
+.app :is(.hp-song,.hp-quick__card,.exercise-card,.vlevel__support,.song-quick__item) :is(strong,small,.exercise-card__description,.exercise-card__category,.hp-meta,.hp-song__best) { color: var(--studio-ink); }
+.app .hp-activity__box { border-inline-start: 5px solid var(--studio-orange); }
+.app .social-hero__banner {
+  background: url('../assets/studio/cassette.svg') right center / auto 100% no-repeat, #a53358;
+}
+.app :is(.hp-button:not(.hp-button--ghost),.tuner__button:not(.tuner__button--stop),.social-button,.learn__resume,.exercises__primary) {
+  background: var(--studio-yellow);
+  color: var(--studio-ink);
+  border-radius: 999px;
+  box-shadow: 1px 3px 0 var(--studio-ink);
+}
+.app :is(.vocal-tab__toolbar,.guitar-song__toolbar,.learn-lesson-bar,.exercise-studio__toolbar,.rehearsal-workspace__heading,.practice__header) {
+  border-inline-start: 5px solid var(--stage);
+  padding-inline-start: 12px;
+}
+.app .tuner__peg-button {
+  background: var(--string-color);
+  color: var(--studio-ink);
+  border-radius: 14px;
+  box-shadow: 1px 3px 0 var(--studio-ink);
+}
+.tuner__peg-button[data-string='6'] { --string-color: var(--studio-pink); }
+.tuner__peg-button[data-string='5'] { --string-color: var(--studio-gold); }
+.tuner__peg-button[data-string='4'] { --string-color: var(--studio-lilac); }
+.tuner__peg-button[data-string='3'] { --string-color: var(--studio-mint); }
+.tuner__peg-button[data-string='2'] { --string-color: var(--studio-orange); }
+.tuner__peg-button[data-string='1'] { --string-color: var(--studio-green); }
+.app .tuner__peg-number { color: var(--studio-ink); }
+.app .tuner__peg-button--active { box-shadow: inset 0 0 0 2px var(--studio-ink); }
+.app .tuner__peg-button--locked { outline: 2px dashed var(--gs-text); outline-offset: 2px; }
+.app .tab-button:focus-visible, .app .tuner__peg-button:focus-visible { outline: 3px solid var(--v-text); outline-offset: 2px; }
+.onboarding-welcome { border-top: 6px solid #a698ff; }
+@media (max-width: 560px) {
+  .app .hm-hero { border-radius: 17px; padding-block: 14px; gap: 6px; }
+  .app .hm-hero__subtitle { font-size: .84rem; }
+}
+/* Compact workspaces keep the score or exercise above the fold. */
+.app :is(.workout__intro,.learn-card__top,.v-sheet__head,.song-workspace__sidebar-heading,
+  .hp-subpage__title,.account-card__who,.lesson-coach__workspace,.practice-sessions__intro) {
+  background-color: color-mix(in srgb, var(--stage-soft) 40%, var(--v-card));
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+.app :is(.workout__intro,.learn-card__top,.hp-subpage__title,.account-card__who) {
+  border-inline-start: 5px solid var(--stage);
+}
+.app .v-dock, .app .rehearsal-workspace__transport {
+  border-color: color-mix(in srgb, var(--stage) 42%, var(--v-border));
+}
+.app .learn-card, .app .practice-sessions__hint, .app .guitar-song__settings {
+  border-radius: 16px;
+  border: 1px solid var(--v-border);
+  padding: 12px;
+}
+.app .hp-card--glow {
+  background: linear-gradient(120deg, color-mix(in srgb, #a698ff 30%, var(--v-card)), var(--v-card));
+  border-color: color-mix(in srgb, #713fd7 50%, var(--v-border));
+}
+.app .social-tabs__tab[aria-selected='true'], .app .hp-tabs [aria-selected='true'] {
+  background: var(--stage-soft);
+  color: var(--studio-ink);
+}
+.onboarding-welcome .onboarding-heading {
+  padding: 20px 14px;
+  color: white;
+  background: #713fd7;
+  border-radius: 14px;
+}
+.onboarding-welcome .onboarding-heading button { background: white; color: var(--studio-ink); }
+.onboarding-welcome .onboarding-actions button {
+  border-radius: 16px;
+  background: var(--studio-yellow);
+  color: var(--studio-ink);
+  font-weight: 700;
+}
+.onboarding-welcome .onboarding-actions button:first-child { background: var(--studio-mint); }
+.onboarding-welcome .onboarding-actions button:nth-child(2) { background: var(--studio-lilac); }
+/* Give returning musicians' latest performance the same visual weight as a
+   song cover, while leaving their score ring and note breakdown intact. */
+.app .hp-continue:has(.hp-continue__main) {
+  --hp-text: white;
+  --hp-muted: #f5edff;
+  background: #6538b7;
+  border-color: #482884;
+  color: white;
+  box-shadow: 2px 4px 0 var(--studio-ink);
+}
+.app .hp-continue:has(.hp-continue__main) > .hp-art {
+  background: url('../assets/studio/record.svg') center / cover;
+}
+.app .hp-continue:has(.hp-continue__main) > .hp-art svg { visibility: hidden; }
+.app .v-modes__card {
+  background: color-mix(in srgb, var(--mode) 12%, var(--v-card));
+}
+.app .v-modes__card[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--mode) 26%, var(--v-card));
+  outline: 2px solid var(--mode-dark);
+  outline-offset: -2px;
+}
+.app .v-modes__card:focus-visible { outline-offset: 3px; }
+/* The score itself stays on paper. The stage surrounding it changes with the
+   actual practice mode, including during playback and after a recorded run. */
+.app [data-practice-mode] {
+  --practice-stage: #006e77;
+  --practice-tint: #78ebd5;
+}
+.app [data-practice-mode='wait'] {
+  --practice-stage: #5331a5;
+  --practice-tint: #d3bdff;
+}
+.app [data-practice-mode='trouble'] {
+  --practice-stage: #9f3c25;
+  --practice-tint: #ffbe80;
+}
+.app [data-practice-mode='shared'] {
+  --practice-stage: #a53358;
+  --practice-tint: #ffb8cd;
+  --stage-art: url('../assets/studio/cassette.svg');
+}
+.app [data-practice-mode] :is(.song-workspace__heading, .vocal-tab__toolbar) {
+  background: radial-gradient(ellipse at 85% 125%, var(--practice-tint) 0 12%, transparent 12.5%),
+    radial-gradient(ellipse at 96% 130%, #fff3 0 26%, transparent 26.5%), var(--practice-stage);
+  border: 0;
+  border-radius: 20px;
+  color: white;
+  min-height: 76px;
+  padding: 12px 16px;
+  box-shadow: 2px 4px 0 var(--studio-ink);
+}
+.app [data-practice-mode] .song-workspace__heading .guitar-song__toolbar {
+  color: inherit;
+  border: 0;
+  padding-inline-start: 0;
+}
+.app [data-practice-mode] :is(.guitar-song__title,.vocal-tab__song-title) {
+  color: white;
+  font: 800 clamp(1.1rem, 2.5vw, 1.65rem)/1.15 var(--v-font-display);
+  overflow-wrap: anywhere;
+}
+.app [data-practice-mode] :is(.guitar-song__back,.vocal-tab__back,.guitar-song__format,.vocal-tab__format) {
+  background: var(--practice-tint);
+  color: var(--studio-ink);
+  border-radius: 999px;
+  padding: 4px 9px;
+}
+.app [data-practice-mode] .v-modes {
+  background: var(--practice-stage);
+  border-radius: 16px;
+  padding: 8px;
+}
+.app [data-practice-mode] .v-modes__card {
+  --mode: var(--studio-mint);
+  color: var(--studio-ink);
+  background: #fff9ee;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.app [data-practice-mode] .v-modes__card--wait { --mode: var(--studio-lilac); }
+.app [data-practice-mode] .v-modes__card--trouble { --mode: var(--studio-orange); }
+.app [data-practice-mode] .v-modes__card[aria-pressed='true'] {
+  background: var(--mode);
+  outline-color: var(--studio-ink);
+}
+.app [data-practice-mode] .v-modes__card :is(strong, small, span) { color: var(--studio-ink); }
+.app [data-practice-mode] :is(.v-dock,.practice-status,.song-workspace__section-tools,.guitar-shared__listen) {
+  background: color-mix(in srgb, var(--practice-tint) 30%, var(--v-card));
+  border-radius: 14px;
+  border-inline-start: 5px solid var(--practice-stage);
+  padding: 8px 12px;
+}
+.app :is(.workout,.exercises__card,.warm-up,.learn-card,.practice__lesson,.lesson-coach__workspace) {
+  background-image: linear-gradient(145deg, color-mix(in srgb, var(--stage-soft) 31%, var(--v-card)), var(--v-card) 64%);
+  border-radius: 20px;
+}
+.app :is(.workout__intro,.learn-card__top,.warm-up__now,.practice__header) {
+  background: radial-gradient(circle at 95% 12%, #fff3 0 24px, transparent 25px),
+    radial-gradient(circle at 90% 100%, #fff2 0 52px, transparent 53px), var(--stage);
+  color: white;
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+.app :is(.workout__intro,.warm-up__now) :is(p,span):not([role]) { color: #fff8fc; }
+.app :is(.workout__primary,.learn-button--primary,.warm-up__primary):not(:disabled) {
+  background: var(--studio-yellow);
+  color: var(--studio-ink);
+  box-shadow: 1px 3px 0 var(--studio-ink);
+  border-radius: 999px;
+}
+.app :is(.learn-box,.exercises__level,.learn__browse) {
+  border-radius: 14px;
+  border-color: color-mix(in srgb, var(--stage) 43%, var(--v-border));
+}
+.app :is(.practice-session__head,.arrange__step-title,.rehearsal-workspace__section-heading,.hp-activity__box) {
+  background-color: color-mix(in srgb, var(--stage-soft) 28%, var(--v-card));
+}
+/* File, account, search and history screens carry the same visual identity
+   as the practice rooms. Keep their forms and lists on readable surfaces. */
+.app :is(.online-songs,.guitar-song__search,.transcribe,.social-invite,.social-add,
+  .practice-sessions,.hp-subpage,.account-card) {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--stage-soft) 35%, var(--v-card)), var(--v-card) 58%);
+  border: 1px solid var(--v-border);
+  border-radius: 20px;
+  padding: clamp(12px, 2vw, 22px);
+  box-shadow: 2px 4px 0 color-mix(in srgb, var(--stage) 50%, var(--v-border));
+  min-width: 0;
+}
+.app :is(.online-songs__search,.social-field__input) {
+  border-radius: 12px;
+  border: 2px solid color-mix(in srgb, var(--stage) 58%, var(--v-border));
+}
+.app :is(.hp-kind,.home-files__item,.social-person,.account-card__method) {
+  border-radius: 12px;
+  border-inline-start: 4px solid var(--studio-mint);
+  background: var(--v-card);
+}
+.app :is(.hp-kind,.home-files__item,.social-person,.account-card__method):nth-child(2n) {
+  border-inline-start-color: var(--studio-pink);
+}
+.app :is(.hp-kind,.home-files__item,.social-person,.account-card__method):nth-child(3n) {
+  border-inline-start-color: var(--studio-gold);
+}
+.app .transcribe .notation-uploader {
+  border-radius: 999px;
+  background: var(--studio-yellow);
+  color: var(--studio-ink);
+  box-shadow: 1px 3px 0 var(--studio-ink);
+}
+
+/* Give the two score players their own cover art and keep notation on paper. */
+.app[data-section='vocal'] [data-practice-mode='listen'] {
+  --practice-stage: #7b2f9f;
+  --practice-tint: #f9c0ed;
+}
+.app [data-practice-mode] :is(.song-workspace__heading,.vocal-tab__toolbar) {
+  background:
+    radial-gradient(circle at 94% 100%, var(--practice-tint) 0 11%, transparent 11.3%),
+    radial-gradient(circle at 82% 115%, #ffffff35 0 18%, transparent 18.3%),
+    linear-gradient(125deg, var(--practice-stage) 58%, color-mix(in srgb, var(--practice-stage) 68%, #e54a8d));
+}
+.app [data-practice-mode] .v-modes {
+  border: 1px solid color-mix(in srgb, var(--practice-stage) 30%, var(--v-border));
+  background: color-mix(in srgb, var(--practice-tint) 24%, var(--v-card));
+}
+.app [data-practice-mode] .v-modes__card {
+  background: color-mix(in srgb, var(--mode) 43%, white);
+  border-color: transparent;
+}
+.app [data-practice-mode] .v-modes__card[aria-pressed='true'] {
+  box-shadow: 0 2px 0 var(--studio-ink);
+}
+.app [data-practice-mode] .v-modes__icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 1.75rem;
+  height: 1.75rem;
+  background: #ffffffa8;
+  border-radius: 50%;
+}
+.app [data-practice-mode] :is(.v-score-row,.guitar-score__scroll) {
+  border: 1px solid color-mix(in srgb, var(--practice-stage) 30%, var(--v-border));
+  border-block-start: 6px solid transparent;
+  border-radius: 16px;
+  background:
+    linear-gradient(var(--v-card), var(--v-card)) padding-box,
+    linear-gradient(105deg, var(--studio-mint), var(--studio-lilac), var(--studio-pink), var(--studio-gold)) border-box;
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--practice-stage) 25%, var(--v-border));
+}
+.app [data-practice-mode] :is(.v-dock,.guitar-song__transport-slot .playback-controls) {
+  border-radius: 14px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--practice-tint) 55%, var(--v-card)), var(--v-card));
+  accent-color: var(--practice-stage);
+}
+@media (max-width: 420px) {
+  .app [data-practice-mode] .v-modes__icon { flex-basis: 1.2rem; height: 1.2rem; }
+}

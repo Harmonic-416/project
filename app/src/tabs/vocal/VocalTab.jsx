@@ -915,7 +915,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
       .join(' · ')
 
     return (
-      <div className="vocal-tab">
+      <div className="vocal-tab" data-practice-mode={viewingShared ? 'shared' : practiceMode}>
         <div className="vocal-tab__toolbar">
           <button type="button" className="vocal-tab__back" onClick={viewingShared ? closeShared : handleBack}>
             {viewingShared ? '← Close' : returnTo === 'search' ? '← Search' : returnTo === 'learn' ? '← Learn' : '← Songs'}

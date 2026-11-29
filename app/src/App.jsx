@@ -154,7 +154,7 @@ function App() {
   return (
     <OnboardingProvider initialWelcome={firstOpen && !sharedAttempt && !invite && !rehearsalLink}
       ready={auth.ready !== false} returningAccount={returningAccount} onDestination={openWelcomeDestination}>
-      <div className="app">
+      <div className="app" data-section={activeTab}>
         <main className="content">
           <ActiveComponent
             auth={auth}
@@ -183,7 +183,8 @@ function App() {
         </main>
 
         <div id="onboarding-tip-dock" />
-        <nav className="tab-bar">
+        <nav className="tab-bar" aria-label="Main navigation">
+          <span className="studio-brand"><i aria-hidden="true" />harmonic</span>
           {TABS.map((tab) => (
             <button
               key={tab.id}
