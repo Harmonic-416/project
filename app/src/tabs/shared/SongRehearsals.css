@@ -188,3 +188,57 @@
     flex-basis: 55%;
   }
 }
+
+.rehearsal-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-s2) var(--v-s3);
+  margin-block-start: var(--v-s3);
+  padding: var(--v-s3);
+  border-inline-start: 4px solid var(--v-learn);
+  border-radius: var(--v-radius);
+  background: color-mix(in srgb, var(--v-learn) 10%, var(--v-card));
+  font: 600 .9rem/1.45 var(--v-font-display);
+  color: var(--v-text);
+}
+
+.rehearsal-offer p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rehearsal-offer a,
+.rehearsal-workspace__sent a {
+  font-family: var(--v-font-display);
+  font-weight: 800;
+  color: var(--v-primary);
+  text-underline-offset: .18em;
+}
+
+.rehearsal-workspace .rehearsal-workspace__sent {
+  padding: var(--v-s2) var(--v-s3);
+  border-radius: var(--v-radius);
+  background: color-mix(in srgb, var(--v-learn) 13%, var(--v-card));
+  font-family: var(--v-font-display);
+}
+
+.rehearsal-workspace audio {
+  /* Keep the native keyboard, seek and volume controls. */
+  color-scheme: light;
+  width: min(100%, 22rem);
+  height: 44px;
+  border-radius: var(--v-radius-pill);
+  background: #ede3ff;
+}
+
+.rehearsal-workspace audio::-webkit-media-controls-panel {
+  background: #ede3ff;
+}
+
+.rehearsal-workspace audio:focus-visible,
+.rehearsal-offer a:focus-visible,
+.rehearsal-workspace__sent a:focus-visible {
+  outline: 2px solid var(--v-learn);
+  outline-offset: 3px;
+}
