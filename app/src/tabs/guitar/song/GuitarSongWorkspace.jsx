@@ -47,7 +47,7 @@ export default function GuitarSongWorkspace({ song, workspace, practice, playbac
     scoresKey, scores, retryHistory, troubleSpots, revealScoreBar,
   } = history
   return (
-    <div ref={pageRef} className={`guitar-song guitar-song--open guitar-follow${section && !viewingShared ? ' guitar-song--section' : ''}${optionsOpen ? ' guitar-song--options-open' : ''}`}>
+    <div ref={pageRef} data-practice-mode={viewingShared ? 'shared' : mode} className={`guitar-song guitar-song--open guitar-follow${section && !viewingShared ? ' guitar-song--section' : ''}${optionsOpen ? ' guitar-song--options-open' : ''}`}>
       <header className="song-workspace__heading">
         <SongHeading infoHost={infoHost} notation={notation} viewingShared={viewingShared}
           showSessions={!viewingShared && Boolean(auth?.user && supabase)}

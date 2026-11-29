@@ -53,6 +53,7 @@ function Tuner() {
     return (
       <button
         key={string.id}
+        data-string={string.stringNumber}
         type="button"
         className={[
           'tuner__peg-button',
