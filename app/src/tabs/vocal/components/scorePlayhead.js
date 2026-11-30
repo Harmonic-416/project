@@ -221,6 +221,17 @@ export function createScorePlayhead(container, { noteElement = () => null } = {}
     const tick = (now) => {
       idleRaf = 0
       if (glide) return
+      // The reader scrolled (or a bar was picked on a scrolled strip) since our last write: the view is theirs.
+      const last = scroll.lastSet
+      if (
+        scroll.anim &&
+        last &&
+        (Math.abs(container.scrollLeft - last.left) > HAND_SCROLL_SLOP_PX ||
+          Math.abs(container.scrollTop - last.top) > HAND_SCROLL_SLOP_PX)
+      ) {
+        scroll.anim = null
+        return
+      }
       if (stepScroll(now)) idleRaf = requestAnimationFrame(tick)
     }
     idleRaf = requestAnimationFrame(tick)
@@ -297,7 +308,12 @@ export function createScorePlayhead(container, { noteElement = () => null } = {}
       }
       stopGlide()
       const place = draw(at, { ease })
-      scrollTo(scrollGoal(place, viewNow(), { start: at <= 1e-6 }), performance.now())
+      const goal = scrollGoal(place, viewNow(), { start: at <= 1e-6 })
+      // The latest place wins: one already in view cancels a page turn still easing towards an
+      // earlier one (picking bars stops playback at the old passage start, then moves here).
+      if (!goal) scroll.anim = null
+      scroll.lastSet = viewNow()
+      scrollTo(goal, performance.now())
       runIdleScroll()
     },
 
@@ -313,6 +329,10 @@ export function createScorePlayhead(container, { noteElement = () => null } = {}
       idleRaf = 0
       const token = {}
       glide = { getTime, token, raf: 0 }
+      // Hold the place last set (a seek, a passage start) until the audible clock reaches it:
+      // the Transport applies a jump made just before starting only `lookAhead` later, so the
+      // first frames of a count-in would otherwise show where it was before.
+      pin = { time, until: performance.now() + PIN_MS }
       line.classList.remove(EASING_CLASS)
       scroll.lastSet = viewNow()
       glide.raf = requestAnimationFrame(frame)
