@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { rehearsalRequest } from './songRehearsal.js'
 import TipAnchor from '../../ui/onboarding/Tip.jsx'
+import './SongRehearsals.css'
 
 export default function RehearsalOffer({ supabase, attemptId, instrument }) {
   const [candidate, setCandidate] = useState(null)
@@ -21,10 +22,10 @@ export default function RehearsalOffer({ supabase, attemptId, instrument }) {
     const url = new URL(window.location.href)
     url.search = new URLSearchParams({ rehearsal: candidate.rehearsal_id, instrument }).toString()
     url.hash = ''
-    return <p role="status">
-      {candidate.song_title} · Shared rehearsal is available in Songs.{' '}
+    return <div className="rehearsal-offer">
+      <p role="status">{candidate.song_title} · Shared rehearsal is available in Songs.</p>
       <a href={url.href}>Open shared rehearsal</a>
-    </p>
+    </div>
   }
 
   async function start() {

@@ -214,6 +214,9 @@ it.skipIf(!process.env.HARMONIC_TEST_STATUS)('shares, contributes, and rehearses
   const secondTake = await take(second, 'guitar', guitarHash, {
     mode: 'trouble', full_run: true, timing: [[0.4, 0], [19.6, 19.2]],
   })
+  const replacement = await take(second, 'guitar', guitarHash, {
+    mode: 'trouble', full_run: true, timing: [[0.6, 0], [19.8, 19.2]],
+  })
   const secondView = guitarSongs(second)
   const secondPage = within(secondView.container)
   fireEvent.click(await secondPage.findByRole('button', { name: 'Accept invitation' }))
@@ -224,8 +227,7 @@ it.skipIf(!process.env.HARMONIC_TEST_STATUS)('shares, contributes, and rehearses
   await secondPage.findByText('Rhythm guitar · Second guitarist')
 
   const guitarPage = within(guitarView.container)
-  fireEvent.click(guitarPage.getByRole('button', { name: 'Refresh takes' }))
-  await guitarPage.findByText('Rhythm guitar · Second guitarist')
+  await guitarPage.findByText('Rhythm guitar · Second guitarist', {}, { timeout: 5000 })
   vocalView = vocalSongs()
   const vocalPage = within(vocalView.container)
   fireEvent.click(await vocalPage.findByRole('button', { name: 'Ode to Joy Shared rehearsal' }))
@@ -274,6 +276,14 @@ it.skipIf(!process.env.HARMONIC_TEST_STATUS)('shares, contributes, and rehearses
   expect((await must(guitar.client.rpc('get_shared_attempt', { attempt_id: singing.id })))[0].id).toBe(singing.id)
   vocalShare.unmount()
 
+  // Both views stay mounted. Changing the recording with the same part label
+  // must also invalidate the listener's already-loaded playback transport.
+  fireEvent.change(secondPage.getByRole('combobox', { name: 'Your saved take' }), { target: { value: replacement.id } })
+  fireEvent.click(secondPage.getByRole('button', { name: 'Contribute take' }))
+  await waitFor(() => expect(guitarPage.getByRole('slider').disabled).toBe(true), { timeout: 5000 })
+  fireEvent.click(guitarPage.getByRole('button', { name: 'Play mix' }))
+  await guitarPage.findByRole('button', { name: 'Pause mix' })
+  expect(contexts.at(-1).starts.map(([, offset]) => offset)).toContain(0.6)
   const damaged = await take(second, 'guitar', guitarHash, {
     mode: 'trouble', full_run: true, timing: [[0.4, 0], [19.6, 19.2]],
   }, 'unavailable fixture')

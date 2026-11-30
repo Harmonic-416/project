@@ -37,6 +37,20 @@ export default function SongRehearsals({ supabase, userId, instrument, songs, on
     return () => { current = false }
   }, [supabase, userId, revision])
 
+  useEffect(() => {
+    if (!opened || !supabase || !userId) return undefined
+    let current = true
+    const reload = () => { if (current) setRevision((value) => value + 1) }
+    const channel = supabase.channel(`rehearsal-mix-${opened}`)
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'song_rehearsal', filter: `id=eq.${opened}`,
+      }, reload)
+      .subscribe((status) => { if (status === 'SUBSCRIBED') reload() })
+    return () => {
+      current = false
+      supabase.removeChannel(channel)
+    }
+  }, [opened, supabase, userId])
   async function respond(row, accept) {
     setBusy(true)
     setError(null)
@@ -71,7 +85,7 @@ export default function SongRehearsals({ supabase, userId, instrument, songs, on
     <section aria-label="Songs and shared rehearsals">
       {error && <p role="alert">{error}</p>}
       {active ? (
-        <RehearsalDetail key={active.id} supabase={supabase} userId={userId} instrument={instrument} row={active} songs={songs}
+        <RehearsalDetail key={active.id} supabase={supabase} userId={userId} instrument={instrument} row={active} songs={songs} mixRevision={revision}
           onChanged={() => setRevision((current) => current + 1)} onClose={close} />
       ) : (
         <>
@@ -93,7 +107,7 @@ export default function SongRehearsals({ supabase, userId, instrument, songs, on
   )
 }
 
-function RehearsalDetail({ supabase, userId, instrument, row, songs, onClose, onChanged }) {
+function RehearsalDetail({ supabase, userId, instrument, row, songs, mixRevision, onClose, onChanged }) {
   const [data, setData] = useState(null)
   const [attempt, setAttempt] = useState('')
   const [label, setLabel] = useState('')
@@ -105,6 +119,7 @@ function RehearsalDetail({ supabase, userId, instrument, row, songs, onClose, on
   const [fresh, setFresh] = useState(null)
   const [scoreTime, setScoreTime] = useState(null)
   useOnboardingBusy(Boolean(captureState))
+  const initializedForm = useRef(false)
   const capture = useRef(null)
   const uploadedTake = useRef(null)
   const preview = fresh?.preview
@@ -129,13 +144,15 @@ function RehearsalDetail({ supabase, userId, instrument, row, songs, onClose, on
       if (!current) return
       if (members.error) throw members.error
       setData({ tracks, takes, pending: members.count })
+      if (initializedForm.current) return
+      initializedForm.current = true
       const mine = tracks.find((track) => track.user_id === userId)
       const selected = mine?.attempt_id ?? row.preferred_attempt_id
       setAttempt(takes.some((take) => take.id === selected) ? selected : '')
       setLabel(mine?.part_label ?? '')
     }).catch((err) => { if (current) setError(err.message) })
     return () => { current = false }
-  }, [supabase, row.id, row.preferred_attempt_id, userId, revision])
+  }, [supabase, row.id, row.preferred_attempt_id, userId, revision, mixRevision])
 
   async function record() {
     const controller = new AbortController()
@@ -183,6 +200,7 @@ function RehearsalDetail({ supabase, userId, instrument, row, songs, onClose, on
   }
 
   function refresh() {
+    initializedForm.current = false
     setError(null)
     setData(null)
     setRevision((current) => current + 1)
@@ -288,7 +306,7 @@ function RehearsalDetail({ supabase, userId, instrument, row, songs, onClose, on
               {row.source_attempt_id && <SentTake supabase={supabase} attemptId={row.source_attempt_id} inMix={sourceInMix} />}
               {data.tracks.some((track) => track.recording_path) && (
                 <TipAnchor id="songs.rehearsal.playback">
-                  <RehearsalPlayback supabase={supabase} tracks={data.tracks} userId={userId} duration={duration} />
+                  <RehearsalPlayback key={JSON.stringify([duration, data.tracks.map((t) => [t.attempt_id, t.recording_path, t.recording_offset])])} supabase={supabase} tracks={data.tracks} userId={userId} duration={duration} />
                 </TipAnchor>
               )}
               {canRecord && (
