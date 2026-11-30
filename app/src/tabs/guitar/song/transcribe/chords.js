@@ -158,7 +158,8 @@ export function recognizeChords(beatProfiles, { beatsPerBar = 4, firstDownbeat =
 // ── Chord names ──────────────────────────────────────────────────────────
 
 const ROOT_SPELLING = { 1: ['C', 1], 3: ['E', -1], 6: ['F', 1], 8: ['A', -1], 10: ['B', -1] }
-const HARMONY_KIND = { major: 'major', minor: 'minor', 7: 'dominant', maj7: 'major-seventh', m7: 'minor-seventh', sus2: 'suspended-second', sus4: 'suspended-fourth' }
+// dim / aug / 5 never come out of recognition (VOCABULARY), but a looked-up chord sheet has them.
+const HARMONY_KIND = { major: 'major', minor: 'minor', 7: 'dominant', maj7: 'major-seventh', m7: 'minor-seventh', sus2: 'suspended-second', sus4: 'suspended-fourth', dim: 'diminished', aug: 'augmented', 5: 'power' }
 
 /** A chord name as MusicXML: <harmony> with its root and kind. */
 export function harmonyXml({ root, kind }) {

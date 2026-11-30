@@ -40,7 +40,8 @@ import { APP_KIND } from '../lib/chords.js'
 export const name = 'baseline'
 
 export async function setup({ cacheDir }) {
-  return { models: await loadModels({ cacheDir }) }
+  // The models load only when an analysis has to be computed: a replay from a saved one (--analysis-from) never touches them.
+  return { cacheDir, models: null }
 }
 
 /** Beats → seconds along `beats`, the inverse of beatClock's toBeats (linear between beats, the median period outside). */
@@ -75,6 +76,7 @@ export async function run(ctx, { audioPath, title, voicings, analysisFile = null
   if (reuseAnalysis && analysisFile && existsSync(analysisFile)) {
     analysis = JSON.parse(readFileSync(analysisFile, 'utf8'))
   } else {
+    if (!ctx.models) ctx.models = await loadModels({ cacheDir: ctx.cacheDir })
     let t = Date.now()
     const audio = await decodeFile(audioPath)
     stages.decode = Date.now() - t

@@ -8,7 +8,7 @@
  *     fifths, mode, beats, beatType (first time signature),
  *     measures: [{ number, start, length }] (from the first part),
  *     harmonies: [{ start, root (0…11), kind ('maj'|'min'|'7'|…), label }],
- *     parts: [{ id, name, notes: [{ start, end, midi, voice, lyric }],
+ *     parts: [{ id, name, notes: [{ start, end, midi, voice, lyric, syllabic }],
  *               rests: [{ start, end, voice, measure }] }]
  *   }
  * Ties are merged into one note; grace notes and cue notes are skipped.
@@ -133,13 +133,14 @@ export function readMusicXml(xml) {
           const ties = [...el.matchAll(/<tie\s+type="(start|stop)"/g)].map((t) => t[1])
           const key = `${voice}:${midi}`
           const lyric = text(el, 'text')
+          const syllabic = lyric ? text(el, 'syllabic') : null
           if (ties.includes('stop') && open.has(key)) {
             const held = open.get(key)
             held.end = e
             if (!ties.includes('start')) open.delete(key)
             continue
           }
-          const note = { start: s, end: e, midi, voice, ...(lyric ? { lyric } : {}) }
+          const note = { start: s, end: e, midi, voice, ...(lyric ? { lyric } : {}), ...(syllabic ? { syllabic } : {}) }
           part.notes.push(note)
           if (ties.includes('start')) open.set(key, note)
         }

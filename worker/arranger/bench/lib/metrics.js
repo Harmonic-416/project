@@ -207,6 +207,80 @@ export function beatMetrics(ref, est, tol = 0.07) {
   return { beatF: round(exact), beatFAnyLevel: round(Math.max(exact, f(doubled), ...halves.map(f))) }
 }
 
+// ── Lyrics ───────────────────────────────────────────────────────────────
+
+const normText = (t) => String(t ?? '').toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{N}]/gu, '')
+
+/** Syllables in order ({ start, text, syllabic }) → words: { start (first syllable's), text (joined), syllables }. */
+export function lyricWords(syllables) {
+  const words = []
+  let open = null
+  for (const s of syllables) {
+    const kind = s.syllabic ?? 'single'
+    if (!open || kind === 'single' || kind === 'begin') {
+      open = { start: s.start, text: '', syllables: 0, ...(s.pass !== undefined ? { pass: s.pass } : {}) }
+      words.push(open)
+    }
+    open.text += normText(s.text)
+    open.syllables += 1
+    if (kind === 'single' || kind === 'end') open = null
+  }
+  return words.filter((w) => w.text)
+}
+
+/**
+ * The truth's sung syllables for a synthetic song made from a score with
+ * words: each truth melody note (the score's notes, repeated `repeat`
+ * times by build-set.js) with the lyric of the score note it came from.
+ * `score`: readMusicXml of the song's source; `truth`: its truth.json;
+ * `transpose`: the song's transposition. Returns [{ start, text, syllabic,
+ * pass }] (seconds), or null when the score has no words or its notes
+ * cannot be matched to the truth's one for one.
+ */
+export function lyricTruth(score, truth, { transpose = 0 } = {}) {
+  const notes = score.parts[0]?.notes ?? []
+  if (!notes.some((n) => n.lyric)) return null
+  const N = notes.length
+  const melody = truth.melody
+  if (!N || melody.length % N !== 0) return null
+  const same = melody.filter((m, j) => m.midi === notes[j % N].midi + transpose).length
+  if (same < 0.95 * melody.length) return null
+  return melody.flatMap((m, j) => {
+    const n = notes[j % N]
+    return n.lyric ? [{ start: m.start, text: n.lyric, syllabic: n.syllabic ?? 'single', pass: Math.floor(j / N) }] : []
+  })
+}
+
+/**
+ * Lyric placement: the share of the truth's syllables whose text (letters
+ * and digits, case-blind) is written on a tune note starting within `tol`
+ * seconds (±150 ms) of the truth note, and the same for whole words (a
+ * truth word counts when the written tune has that word starting within
+ * `tol` of its first syllable). `est`: the written tune's notes
+ * [{ start, lyric, syllabic }] in recording seconds. Also over the first
+ * pass of the song only (`…First`): the synthetic songs repeat one verse,
+ * so a lookup that sings verse 2's words on the second pass is right about
+ * the song and wrong about the bench's truth.
+ */
+export function lyricMetrics(truthSyl, est, tol = 0.15) {
+  const written = est.filter((n) => n.lyric && normText(n.lyric))
+  const hitSyl = (t) => written.some((n) => Math.abs(n.start - t.start) <= tol && normText(n.lyric) === normText(t.text))
+  const estWords = lyricWords(written.map((n) => ({ start: n.start, text: n.lyric, syllabic: n.syllabic })))
+  const truthWords = lyricWords(truthSyl)
+  const hitWord = (t) => estWords.some((w) => Math.abs(w.start - t.start) <= tol && w.text === t.text)
+  const share = (list, hit) => (list.length ? round(list.filter(hit).length / list.length) : null)
+  const first = (list) => list.filter((x) => x.pass === 0)
+  return {
+    syllable: share(truthSyl, hitSyl),
+    word: share(truthWords, hitWord),
+    syllableFirst: share(first(truthSyl), hitSyl),
+    wordFirst: share(first(truthWords), hitWord),
+    truthSyllables: truthSyl.length,
+    truthWords: truthWords.length,
+    writtenSyllables: written.length,
+  }
+}
+
 // ── The arrangement (score) ──────────────────────────────────────────────
 
 /**

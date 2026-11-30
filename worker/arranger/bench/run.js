@@ -4,7 +4,8 @@ import { join, resolve } from 'node:path'
 import { execSync } from 'node:child_process'
 import { label, matchChord } from './lib/chords.js'
 import { readMusicXml } from './lib/musicxml.js'
-import { beatMetrics, chordMetrics, keyScore, mean, melodyMetrics, round, scoreMetrics } from './lib/metrics.js'
+import { beatMetrics, chordMetrics, keyScore, lyricMetrics, lyricTruth, mean, melodyMetrics, round, scoreMetrics } from './lib/metrics.js'
+import { SYNTH, repoFile } from './songs.js'
 
 /**
  * Runs an arranger (an adapter, bench/adapters/<name>.js) on the test set
@@ -52,7 +53,7 @@ function written(score, output) {
   const { melodyPart, transpose, toSeconds } = output
   const back = -transpose
   const tune = score.parts[melodyPart] ?? score.parts[0]
-  const melody = tune.notes.map((n) => ({ start: toSeconds(n.start), end: toSeconds(n.end), midi: n.midi + back }))
+  const melody = tune.notes.map((n) => ({ start: toSeconds(n.start), end: toSeconds(n.end), midi: n.midi + back, ...(n.lyric ? { lyric: n.lyric, syllabic: n.syllabic } : {}) }))
   const harm = [...score.harmonies].sort((a, b) => a.start - b.start)
   const end = Math.max(...score.parts.flatMap((p) => p.notes.map((n) => n.end)), 0)
   const chords = harm.map((h, i) => moveChord({ start: toSeconds(h.start), end: toSeconds(harm[i + 1]?.start ?? end), root: h.root, kind: h.kind }, back))
@@ -80,6 +81,13 @@ function written(score, output) {
   return { melody, chords, sung }
 }
 
+/** The truth's sung syllables (a synthetic song made from a score with words), or null. */
+function wordsTruth(song, truth) {
+  const spec = SYNTH.find((s) => s.id === song.id)
+  if (!spec || spec.source.kind !== 'musicxml' || !truth) return null
+  return lyricTruth(readMusicXml(readFileSync(repoFile(spec.source.path), 'utf8')), truth, { transpose: spec.transpose ?? 0 })
+}
+
 const results = []
 for (const song of songs) {
   const audioPath = join(HERE, 'data', song.audio)
@@ -87,6 +95,7 @@ for (const song of songs) {
   const annotation = join(HERE, 'truth', `${song.id}.json`)
   const truthFile = song.truth ? join(HERE, 'data', song.truth) : existsSync(annotation) ? annotation : null
   const truth = truthFile ? JSON.parse(readFileSync(truthFile, 'utf8')) : null
+  const sylTruth = wordsTruth(song, truth)
   console.log(`\n▶ ${song.id} (${song.seconds.toFixed(0)} s)`)
   t0 = Date.now()
   let res
@@ -105,7 +114,7 @@ for (const song of songs) {
     continue
   }
   const wallMs = Date.now() - t0
-  const entry = { id: song.id, kind: song.kind, seconds: round(song.seconds, 1), wallMs, rtf: round(wallMs / 1000 / song.seconds, 3), stages: res.stages, voicings: {} }
+  const entry = { id: song.id, kind: song.kind, seconds: round(song.seconds, 1), wallMs, rtf: round(wallMs / 1000 / song.seconds, 3), stages: res.stages, ...(res.info ? { info: res.info } : {}), voicings: {} }
   if (truth && res.diagnostics) {
     const d = res.diagnostics
     entry.frontEnd = {
@@ -126,6 +135,7 @@ for (const song of songs) {
       if (truth.melody) v.melody = melodyMetrics(truth.melody, w.melody)
       if (truth.chords) v.chords = chordMetrics(truth.chords, w.chords)
       if (truth.chords) v.harmonySung = chordMetrics(truth.chords, w.sung)
+      if (sylTruth) v.lyrics = lyricMetrics(sylTruth, w.melody)
       if (o.key && truth.key) v.key = keyScore(truth.key, { tonic: (((o.key.tonic - o.transpose) % 12) + 12) % 12, minor: o.key.minor })
       if (voicing === voicings[0] && truth.chords) v.chordsWritten = w.chords.map((c) => `${c.start.toFixed(1)} ${label(c)}`).slice(0, 40).join(' | ')
     }
@@ -149,6 +159,7 @@ const synth = ok.filter((r) => r.kind === 'synth') // means over these, so runs 
 const truthRows = ok.filter((r) => r.kind === 'synth' || r.frontEnd || Object.values(r.voicings).some((v) => v.melody || v.chords)) // rows: annotated real songs too
 const MELODY = ['rawPitch', 'rawChroma', 'overall', 'voicingRecall', 'voicingFalseAlarm', 'noteF1', 'noteF1Loose', 'noteF1Chroma', 'noteF1Offset']
 const CHORDS = ['root', 'majmin', 'relativeConfusion', 'segmentation', 'changesPerMinute']
+const LYRICS = ['syllable', 'word', 'syllableFirst', 'wordFirst']
 const SCORE = ['validBars', 'rangeOutBacking', 'rangeOutLead', 'parallelsPer100', 'crossingFrac', 'spacingFrac', 'harshFrac', 'meanLeapBacking', 'bigLeapFracBacking', 'shortNoteFracLead', 'shortNoteFracBacking', 'restsPerBarLead', 'shortRestsPerBarLead', 'notesPerBarBacking', 'backingInChord']
 const aggregate = {
   frontEnd: {
@@ -164,6 +175,7 @@ const aggregate = {
         chords: Object.fromEntries(CHORDS.map((k) => [k, avg(synth, (r) => r.voicings[v]?.chords?.[k])])),
         harmonySung: Object.fromEntries(CHORDS.map((k) => [k, avg(synth, (r) => r.voicings[v]?.harmonySung?.[k])])),
         key: avg(synth, (r) => r.voicings[v]?.key),
+        lyrics: Object.fromEntries(LYRICS.map((k) => [k, avg(synth, (r) => r.voicings[v]?.lyrics?.[k])])),
         score: Object.fromEntries(SCORE.map((k) => [k, k === 'validBars' ? avg(ok, (r) => (r.voicings[v] ? Number(r.voicings[v].score.validBars) : null)) : avg(ok, (r) => r.voicings[v]?.score?.[k])])),
       },
     ]),
@@ -196,6 +208,7 @@ writeFileSync(join(out, 'results.json'), JSON.stringify(report, null, 1))
 const f = (x) => (x === null || x === undefined ? '–' : typeof x === 'number' ? String(round(x, 3)) : String(x))
 const lines = []
 lines.push(`# Arranger bench — ${adapterName} @ ${commit ?? '?'}`, '', `${report.date} · ${report.machine.cpu} (${report.machine.cores} threads) · ${ok.length}/${results.length} songs ok · voicings ${voicings.join(', ')}`, '')
+if (adapter.notes) lines.push(`Analysis: ${opt('analysis-from') ?? 'computed'}${process.env.LOOKUP_BACKEND ? ` · back end: ${process.env.LOOKUP_BACKEND}` : ''}`, '', adapter.notes, '')
 lines.push('## Front end (songs with truth; raw output before the arranger; means over synthetic songs)', '')
 lines.push('| song | melody RPA | RCA | VR | VFA | noteF1 50ms | noteF1 150ms | chords root | majmin | rel. conf. | seg | beat F | beat F any |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|')
 for (const r of truthRows) {
@@ -217,6 +230,17 @@ for (const v of voicings) {
   }
   const a = aggregate.voicings[v]
   lines.push(`| **mean** | ${f(a.melody.rawPitch)} | ${f(a.melody.rawChroma)} | ${f(a.melody.noteF1Loose)} | ${f(a.melody.noteF1Chroma)} | ${f(a.chords.root)} | ${f(a.chords.majmin)} | ${f(a.harmonySung.root)} | ${f(a.harmonySung.majmin)} | ${f(a.key)} |`, '')
+  const lyricRows = truthRows.filter((r) => r.voicings[v]?.lyrics)
+  if (lyricRows.length) {
+    lyricRows.length && lines.push('Lyric placement (synthetic songs whose source score has words: truth syllables written on a tune note within ±150 ms; "first pass" = the first time through the verse only):', '')
+    lines.push('| song | syllables | words | syllables, first pass | words, first pass | truth syllables | written syllables |', '|---|---|---|---|---|---|---|')
+    for (const r of lyricRows) {
+      const l = r.voicings[v].lyrics
+      lines.push(`| ${r.id} | ${f(l.syllable)} | ${f(l.word)} | ${f(l.syllableFirst)} | ${f(l.wordFirst)} | ${l.truthSyllables} | ${l.writtenSyllables} |`)
+    }
+    const l = a.lyrics
+    lines.push(`| **mean** | ${f(l.syllable)} | ${f(l.word)} | ${f(l.syllableFirst)} | ${f(l.wordFirst)} | | |`, '')
+  }
   lines.push('Score quality (all songs):', '')
   lines.push('| song | bars ok | range out (backing) | parallels /100 | crossing | spacing | harsh | mean leap | short notes (lead) | rests/bar (lead) | notes/bar (backing) | backing in chord |', '|---|---|---|---|---|---|---|---|---|---|---|---|')
   for (const r of ok) {
@@ -226,6 +250,15 @@ for (const v of voicings) {
   }
   const s = a.score
   lines.push(`| **mean** | ${f(s.validBars)} | ${f(s.rangeOutBacking)} | ${f(s.parallelsPer100)} | ${f(s.crossingFrac)} | ${f(s.spacingFrac)} | ${f(s.harshFrac)} | ${f(s.meanLeapBacking)} | ${f(s.shortNoteFracLead)} | ${f(s.restsPerBarLead)} | ${f(s.notesPerBarBacking)} | ${f(s.backingInChord)} |`, '')
+}
+const infoRows = ok.filter((r) => r.info)
+if (infoRows.length) {
+  lines.push('## Adapter notes (per song)', '', '| song | chords | words | shift | coverage | fit vs audio | lines sung | syllables placed | notes used | align ms | reasons |', '|---|---|---|---|---|---|---|---|---|---|---|')
+  for (const r of infoRows) {
+    const i = r.info
+    lines.push(`| ${r.id} | ${i.chords ?? '–'} | ${i.words ?? '–'} | ${f(i.shift)} | ${f(i.coverage)} | ${f(i.fitRatio)} | ${f(i.lines)} | ${f(i.placed)} | ${f(i.noteUse)} | ${f(i.ms)} | ${(i.reasons ?? []).join('; ') || '–'} |`)
+  }
+  lines.push('')
 }
 lines.push('## Runtime', '', '| song | audio s | wall s | RTF | stages (s) |', '|---|---|---|---|---|')
 for (const r of ok) lines.push(`| ${r.id} | ${r.seconds} | ${(r.wallMs / 1000).toFixed(1)} | ${r.rtf} | ${Object.entries(r.stages).map(([k, ms]) => `${k} ${(ms / 1000).toFixed(1)}`).join(', ')} |`)
