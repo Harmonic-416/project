@@ -88,6 +88,7 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
   const [api, setApi] = useState(null)
   const [mode, setMode] = useState('listen')
   const [selection, setSection] = useState(null)
+  const [passageNotice, setPassageNotice] = useState(null)
   const [passageTempo, setPassageTempo] = useState(null)
   const [trackIndex, setTrackIndex] = useState(null) // null = the first practiceable track
   const [accompaniment, setAccompaniment] = useState('solo')
@@ -101,6 +102,8 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
   // A shared attempt being opened: { phase, attempt, error, pendingFile }, where
   // phase is signin | loading | need-file | mismatch | error | open.
   const [shared, setShared] = useState(null)
+  const reviewReturn = useRef(null)
+  const reviewContext = useRef(null)
   // Practice sessions on screen: { song ({ songId, fingerprint, title } or null for every song), returnTo: 'library' | 'song' }.
   const [sessionsView, setSessionsView] = useState(null)
   // Set before opening a song from Practice sessions' "+ New session": its session starts fresh.
@@ -148,7 +151,11 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
       setTrackIndex(part?.index ?? null)
       if (part) setAccompaniment(part.withOthers ? 'all' : 'solo')
       setMode('listen')
-      setSection(null)
+      if (!reviewReturn.current) {
+        setSection(null)
+        setPassageTempo(null)
+        setPassageNotice(null)
+      }
       setEasy(loadEasy(fingerprint))
       setPitchSetup({ shift, score: shifted })
       setShiftError(null)
@@ -320,10 +327,15 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
     [keepTranscription, requests],
   )
 
+  useEffect(() => {
+    reviewContext.current = notation && selection && !shared ? { notation, pitchSetup, trackIndex, accompaniment, mode, easy, backing, selection, passageTempo } : null
+  }, [notation, pitchSetup, trackIndex, accompaniment, mode, easy, backing, selection, passageTempo, shared])
+
   // ── Shared attempts ────────────────────────────────────────────────────
   const openShared = useCallback(
     async (attempt, bytes, filename, options = {}) => {
       const request = requests.begin()
+      reviewReturn.current ??= reviewContext.current
       setShared({ phase: 'loading', attempt })
       const index = Number(attempt.part_id)
       const loaded = await open(bytes, filename, {
@@ -348,7 +360,7 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
   // shows a phase derived from auth (see sharedGate below).
   const userId = auth?.user?.id ?? null
   const passageKey = savedPassagesKey(notation?.fingerprint, userId)
-  const section = selection?.passageId && selection.storageKey !== passageKey ? null : selection
+  const section = shared || (selection?.passageId && selection.storageKey !== passageKey) ? null : selection
   useEffect(() => {
     if (!sharedAttemptId || !userId || !supabase) return undefined
     let cancelled = false
@@ -387,7 +399,22 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
   const closeShared = useCallback(() => {
     requests.cancel()
     setShared(null)
-    setNotation(null)
+    const practice = reviewReturn.current
+    reviewReturn.current = null
+    if (practice) {
+      setNotation(practice.notation)
+      setPitchSetup(practice.pitchSetup)
+      setTrackIndex(practice.trackIndex)
+      setAccompaniment(practice.accompaniment)
+      setMode(practice.mode)
+      setEasy(practice.easy)
+      setBacking(practice.backing)
+      setSection(practice.selection)
+      setPassageTempo(practice.passageTempo)
+      setStatus('ready')
+    } else {
+      setNotation(null)
+    }
     onSharedAttemptDone?.()
   }, [onSharedAttemptDone, requests])
 
@@ -448,7 +475,7 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
     if (backingActive) backingTransport.current?.syncTempo()
   }, [backingActive, speed])
   const getHost = useCallback(() => scoreRef.current?.getHost() ?? null, [])
-  const highlighted = section?.loop || section?.passageId ? section : null
+  const highlighted = section
   const overlay = useTabOverlay(api, getHost, entries, highlighted?.first ?? null, highlighted?.last)
   const sectionStart = practiceTimeline?.startTick
   const sectionEnd = practiceTimeline?.endTick
@@ -457,16 +484,14 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
 
   useEffect(() => {
     if (!api || !player.ready || sectionStart == null || backingActive) return
-    if (savedSection && mode === 'wait') {
+    if (mode === 'wait') {
       clearLoop(api)
       seekToTick(api, sectionStart)
-    } else if (mode !== 'wait' || shouldLoop) {
-      playRange(api, sectionStart, sectionEnd, shouldLoop)
     } else {
-      return
+      playRange(api, sectionStart, sectionEnd, shouldLoop)
     }
     api.scrollToCursor()
-  }, [api, player.ready, sectionStart, sectionEnd, section, savedSection, shouldLoop, mode, practised, easy, accompaniment, backingActive])
+  }, [api, player.ready, sectionStart, sectionEnd, shouldLoop, mode, practised, easy, accompaniment, backingActive])
 
   useEffect(() => {
     if (!selection?.passageId || selection.storageKey === passageKey) return
@@ -474,7 +499,17 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
     if (api) clearLoop(api)
   }, [api, passageKey, selection])
 
+  useEffect(() => {
+    if (!section || !timeline || practiceTimeline) return
+    api?.stop()
+    if (api) clearLoop(api)
+    setSection(null)
+    setPassageTempo(null)
+    setPassageNotice('The selected bars are unavailable in this score. Choose a new passage.')
+  }, [section, timeline, practiceTimeline, api])
+
   const changeSection = (next) => {
+    setPassageNotice(null)
     stopTrainingRef.current?.()
     api?.stop()
     if (api) clearLoop(api)
@@ -495,7 +530,7 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
     }
   }
   const changePassageLoop = () => {
-    setSection((current) => current?.passageId ? { ...current, loop: api.isLooping } : current)
+    setSection((current) => current ? { ...current, loop: api.isLooping } : current)
   }
 
   const playSelection = () => {
@@ -522,6 +557,11 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
   }, [restoreMix, player.ready])
 
   const changeMode = (next) => {
+    const range = !backingActive && api?.playbackRange
+    if (range && (range.startTick !== sectionStart || range.endTick !== sectionEnd)) {
+      const bars = barsTouchedByRange(timeline?.bars ?? [], range)
+      if (bars) changeSection({ ...bars, loop: Boolean(api.isLooping) })
+    }
     api?.stop()
     if (next !== 'listen') stopBacking()
     setMode(next)
@@ -783,7 +823,7 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
         onSessions, onBack, exportScore, exportError, storageNotice,
       }}
       practice={{
-        mode, changeMode, ready, modes, passageKey, changeSection, passageSettings, savedSection, entries,
+        mode, changeMode, ready, modes, passageKey, changeSection, passageSettings, passageNotice, savedSection, entries,
         practiceTimeline, passageTempo, setPassageTempo, shift, changeShift, shiftDisabled, shiftLimits,
         shiftError, tracks, practised, changeTrack, hasOthers, accompaniment, changeAccompaniment, easy,
         changeEasy, sectionStart, sectionEnd, practiceSession,

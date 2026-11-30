@@ -43,7 +43,7 @@ vi.mock('../src/tabs/vocal/share/sharedAttempt.js', () => ({fingerprintBytes: mo
 vi.mock('../src/tabs/guitar/song/GuitarScore.jsx', async (importOriginal) => {
   const { default: RealScore } = await importOriginal()
   const FakeScore = forwardRef(function Score({ score, onApi }, ref) {
-    useImperativeHandle(ref, () => ({revealBar: mocks.revealBar, getHost: () => null}))
+    useImperativeHandle(ref, () => ({revealBar: mocks.revealBar, enableFollow() {}, getHost: () => null}))
     useEffect(() => { if (mocks.scoreApi) onApi(mocks.scoreApi) }, [onApi])
     return <h2 data-low-string={score.tracks[0]?.staves[0].tuning.at(-1)}>{score.title}</h2>
   })
@@ -145,7 +145,7 @@ it('opens a recurring trouble spot as a paused single-bar loop and clears it', a
   mocks.timeline = {
     tempoMap: [{tick: 0, time: 0, bpm: 120}],
     bars: [{index: 0, start: 0, end: 960}, {index: 1, start: 960, end: 1920}],
-    entries: [{bar: 0, index: 0, tick: 0}, {bar: 1, index: 1, tick: 960}],
+    entries: [{bar: 0, index: 0, tick: 0, time: 0, notes: []}, {bar: 1, index: 1, tick: 960, time: 1, notes: []}],
   }
   mocks.scoreApi = {
     stop: vi.fn(), play: vi.fn(), scrollToCursor: vi.fn(), changeTrackMute: vi.fn(),
@@ -153,7 +153,8 @@ it('opens a recurring trouble spot as a paused single-bar loop and clears it', a
   }
   mocks.getSongScoreStats.mockResolvedValue({last: 50, best: 100, count: 3})
   mocks.listGuitarPracticeVerdicts.mockResolvedValue([['hit', 'miss'], ['hit', 'close'], ['hit', 'hit']])
-  render(<GuitarSong auth={{configured: true, ready: true, user: {id: 'player'}}} />)
+  const auth = {configured: true, ready: true, user: {id: 'player'}}
+  const { container, rerender } = render(<GuitarSong auth={auth} />)
   fireEvent.click(screen.getByRole('button', {name: 'First song', exact: true}))
   fireEvent.click(await screen.findByRole('button', {name: 'Trouble spots', exact: true}))
   fireEvent.click(await screen.findByRole('button', {name: 'Bar 2 Needed work in 2 of 3 runs'}))
@@ -165,6 +166,26 @@ it('opens a recurring trouble spot as a paused single-bar loop and clears it', a
   expect(mocks.scoreApi.tickPosition).toBe(960)
   expect(mocks.revealBar).toHaveBeenCalledWith(1)
   expect(mocks.scoreApi.play).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', {name: 'Wait for me', exact: true}))
+  expect(mocks.scoreApi.tickPosition).toBe(960)
+  fireEvent.click(screen.getByRole('button', {name: 'Listen', exact: true}))
+  expect(mocks.scoreApi.playbackRange).toMatchObject({startTick: 960, endTick: 1920})
+  getSharedAttempt.mockResolvedValue({ id: 'review', instrument: 'guitar', user_id: 'player',
+    song_fingerprint: 'fingerprint', part_id: '0', recording_path: 'review.webm', created_at: '2026-11-22' })
+  getSharedRecordingUrl.mockResolvedValue('https://example.test/review.webm')
+  canViewAttempt.mockResolvedValue(false)
+  findAttemptSongFile.mockResolvedValue({ bytes: new ArrayBuffer(1), filename: 'a.musicxml' })
+  rerender(<GuitarSong auth={auth} sharedAttemptId="review" />)
+  await waitFor(() => expect(container.querySelector('audio')?.getAttribute('src')).toBe('https://example.test/review.webm'))
+  const recording = container.querySelector('audio')
+  recording.currentTime = 1
+  fireEvent.seeked(recording)
+  rerender(<GuitarSong auth={auth} />)
+  fireEvent.click(screen.getByRole('button', { name: /close/i }))
+  await waitFor(() => expect(mocks.scoreApi.playbackRange).toMatchObject({ startTick: 960, endTick: 1920 }))
+  mocks.scoreApi.tickPosition = 1920
+  fireEvent.click(screen.getByRole('button', {name: 'Play', exact: true}))
+  expect(mocks.scoreApi.tickPosition).toBe(960)
   fireEvent.click(screen.getByRole('button', {name: 'Clear trouble spot loop'}))
   expect(mocks.scoreApi.playbackRange).toBeNull()
   expect(mocks.scoreApi.isLooping).toBe(false)

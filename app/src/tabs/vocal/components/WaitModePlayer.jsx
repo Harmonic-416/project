@@ -66,7 +66,7 @@ const wallClock = () => performance.now() / 1000
  * with `runsRemote`); slow notes are
  * marked amber on the score.
  */
-function WaitModePlayer({ melody, duration, sheetMusicRef, disabled, backingNotes = null, runsKey, runsRemote = null, meterSlot = null }) {
+function WaitModePlayer({ melody, passage, duration, startTime, sheetMusicRef, disabled, backingNotes = null, runsKey, runsRemote = null, meterSlot = null }) {
   const [index, setIndex] = useState(0)
   const indexRef = useRef(0)
   const [detector] = useState(() => createHoldDetector(STRICT_HOLD))
@@ -117,7 +117,7 @@ function WaitModePlayer({ melody, duration, sheetMusicRef, disabled, backingNote
   const finishRun = useCallback(() => {
     const { fromStart, results } = runRef.current
     if (!results.length) return
-    const charted = fromStart && results.length === melody.length
+    const charted = !passage && fromStart && results.length === melody.length
     const result = summarizeWaitRun(results)
     for (const r of results) {
       if (r.ms <= SLOW_NOTE_MS) continue
@@ -129,7 +129,7 @@ function WaitModePlayer({ melody, duration, sheetMusicRef, disabled, backingNote
     if (result.score >= 90) sfx.perfect()
     else sfx.complete()
     recordActivity()
-  }, [addRun, melody.length, sheetMusicRef])
+  }, [addRun, melody.length, passage, sheetMusicRef])
 
   const handleSample = useCallback(
     (sample) => {
@@ -262,6 +262,7 @@ function WaitModePlayer({ melody, duration, sheetMusicRef, disabled, backingNote
       <PlaybackControls
         state={controlState}
         position={(target ?? melody[melody.length - 1])?.time ?? 0}
+        startTime={startTime}
         duration={duration}
         onPlay={play}
         onPause={mic.stop}

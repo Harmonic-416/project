@@ -1,3 +1,5 @@
+import VocalPassagePicker from './components/VocalPassagePicker.jsx'
+import { passageNotes, vocalPassage } from './practice/vocalPassage.js'
 import TipAnchor from '../../ui/onboarding/Tip.jsx'
 import { useOnboardingBusy, usePracticeOnboarding } from '../../ui/onboarding/useOnboarding.js'
 import SongQuickAction from '../../ui/SongQuickAction.jsx'
@@ -107,6 +109,9 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
   const [status, setStatus] = useState('idle') // idle | loading | ready | error
   const [error, setError] = useState(null)
   const [notation, setNotation] = useState(null) // { format, title, content, sourceBytes, fingerprint, catalogSongId, builtin }
+  const [selection, setSelection] = useState(null)
+  const [passageNotice, setPassageNotice] = useState(null)
+  const reviewReturn = useRef(null)
   const [scoreModel, setScoreModel] = useState(null) // derived from the rendered score
   // A shared attempt being opened: { phase, attempt, error, pendingFile }, where
   // phase is signin | loading | need-file | mismatch | error | open.
@@ -157,6 +162,8 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
           setAccompaniment(part.withOthers ? 'all' : 'solo')
           setPracticeMode('listen')
         }
+        setSelection((current) => current?.songKey === fingerprint || reviewReturn.current ? current : null)
+        setPassageNotice(null)
         setNotation({ ...loaded, fingerprint, catalogSongId, builtin })
         setStatus('ready')
         return true
@@ -413,6 +420,19 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
     setShared(null)
     setOpenTryId(null)
     onSharedAttemptDone?.()
+    const practice = reviewReturn.current
+    reviewReturn.current = null
+    if (practice) {
+      setNotation(practice.notation)
+      setScoreModel(null)
+      setPracticePart(practice.practicePart)
+      setPracticeMode(practice.practiceMode)
+      setAccompaniment(practice.accompaniment)
+      setReturnTo(practice.returnTo)
+      setStatus('ready')
+      setView('detail')
+      return
+    }
     setView('library')
     setStatus('idle')
     setError(null)
@@ -507,7 +527,19 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
   // Per song (by file fingerprint), remembered in this browser.
   const [tempo, setTempo] = useSongTempo(notation?.fingerprint)
 
+  const passageSongKey = notation?.fingerprint ?? notation?.catalogSongId ?? notation?.title
+  const selectedBars = selection && selection.songKey === passageSongKey ? selection : null
+  const passage = useMemo(() => vocalPassage(scoreModel?.bars ?? [], selectedBars, scoreModel?.duration ?? 0),
+    [scoreModel, selectedBars])
+  useEffect(() => {
+    if (scoreModel?.bars?.length && selectedBars && !passage) {
+      setSelection(null)
+      setPassageNotice('The selected bars are unavailable in this score. Choose a new passage.')
+    }
+  }, [scoreModel, selectedBars, passage])
+
   const playback = useMidiPlayback({
+    passage: practiceMode === 'wait' || shared?.phase === 'open' ? null : passage,
     playbackSchedule,
     cursorTimestamps: scoreModel?.cursorTimestamps ?? NO_TIMESTAMPS,
     sheetMusicRef,
@@ -521,6 +553,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
 
   const melody = useMemo(() => (scoreModel ? melodyLine(scoreModel.notes) : []), [scoreModel])
   // Practice scores are kept per song, part, accompaniment and mode (on the device, and on the account when signed in).
+  const practiceMelody = useMemo(() => passageNotes(melody, passage), [melody, passage])
   const runsSetting = {
     songKey: notation?.fingerprint,
     partId: selectedPart?.id,
@@ -642,7 +675,6 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
   const handleModeChange = useCallback(
     (mode) => {
       playback.stop()
-      playback.setLoop(null) // a loop belongs to Listen's transport; the other modes run their own
       setPracticeMode(mode)
     },
     [playback],
@@ -651,6 +683,8 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
   const handleBack = useCallback(() => {
     playback.stop()
     setShared(null)
+    setSelection(null)
+    setPassageNotice(null)
     if (returnTo === 'learn') {
       setSection('learn')
       setView('library')
@@ -847,6 +881,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
             onStartPractice={back}
             practiceActionLabel={toSong ? 'Return to song' : 'Open song library'}
             onOpenAttempt={(id) => {
+              reviewReturn.current = toSong ? { notation, practicePart, practiceMode, accompaniment, returnTo } : null
               // Your own past attempt, back on its score with the green and red notes and the pitch trace.
               setShared(null)
               setOpenTryId(id)
@@ -1004,6 +1039,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
             )}
             <div className="v-score-row">
               <SheetMusicViewer
+                key={viewingShared ? shared.attempt.id : passageSongKey}
                 ref={sheetMusicRef}
                 content={viewerContent}
                 onReady={handleSheetReady}
@@ -1065,9 +1101,11 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
             {scoreModel && practiceMode === 'wait' ? (
               // Keyed by part so switching parts starts the mode fresh on the new line.
               <WaitModePlayer
-                key={selectedPart?.id}
-                melody={melody}
-                duration={playback.duration}
+                key={`${selectedPart?.id}:${passage?.start}:${passage?.end}`}
+                passage={passage}
+                melody={practiceMelody}
+                startTime={passage?.start}
+                duration={passage?.end ?? playback.duration}
                 sheetMusicRef={sheetMusicRef}
                 backingNotes={withOthers ? otherPartNotes : null}
                 runsKey={runsKey({ ...runsSetting, mode: 'wait' })}
@@ -1076,8 +1114,9 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
               />
             ) : scoreModel && practiceMode === 'trouble' ? (
               <TroubleSpotsPlayer
-                key={selectedPart?.id}
-                melody={melody}
+                key={`${selectedPart?.id}:${passage?.start}:${passage?.end}`}
+                passage={passage}
+                melody={practiceMelody}
                 playback={playback}
                 sheetMusicRef={sheetMusicRef}
                 runsKey={runsKey({ ...runsSetting, mode: 'trouble' })}
@@ -1088,7 +1127,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
               <div className="v-dock">
                 {/* RecordPanel portals its Sing / Stop button here: the one primary action, next to Play. */}
                 {practiceMode === 'listen' && !viewingShared && <div className="v-dock__action" ref={setActionSlot} />}
-                {playback.loop && (
+                {playback.loop?.label && (
                   <button
                     type="button"
                     className="v-dock__loop"
@@ -1101,7 +1140,8 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                 <PlaybackControls
                   state={playback.state}
                   position={playback.position}
-                  duration={playback.duration}
+                  startTime={passage?.start}
+                  duration={passage?.end ?? playback.duration}
                   rate={playback.rate}
                   onPlay={() => { markActive?.(); return playback.play() }}
                   onPause={playback.pause}
@@ -1121,9 +1161,21 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                 onOpenAttempt={openTry}
               />
             )}
+            {scoreModel?.bars?.length > 0 && !viewingShared && (
+              <VocalPassagePicker bars={scoreModel.bars} selection={passage}
+                disabled={['playing', 'counting'].includes(playback.state)}
+                onChange={(next) => {
+                  playback.stop()
+                  playback.setLoop(null)
+                  setPassageNotice(null)
+                  setSelection(next ? { ...next, songKey: passageSongKey } : null)
+                }} />
+            )}
+            {passageNotice && <p role="status">{passageNotice}</p>}
             {scoreModel && practiceMode === 'listen' && !viewingShared && (
               <RecordPanel
-                key={selectedPart?.id}
+                key={`${selectedPart?.id}:${passage?.start}:${passage?.end}`}
+                passage={passage}
                 scoreModel={scoreModel}
                 playback={playback}
                 sheetMusicRef={sheetMusicRef}

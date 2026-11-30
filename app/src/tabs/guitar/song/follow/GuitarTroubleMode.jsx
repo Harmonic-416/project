@@ -381,9 +381,9 @@ function GuitarTroubleMode({
     if (!(await listener.start())) return
     let tick = api.tickPosition
     if (timeline.startTick != null) {
-      if (tick < timeline.startTick || tick >= timeline.endTick) seekToTick(api, timeline.startTick)
+      if (!runRef.current || tick < timeline.startTick || tick >= timeline.endTick) seekToTick(api, timeline.startTick)
       // The synth can report one tick past the range start after resetting.
-      tick = tick <= timeline.startTick + 1 || tick >= timeline.endTick ? timeline.startTick : tick
+      tick = api.tickPosition
     }
     if (!runRef.current) startRun(ticksToSeconds(tempoMap, tick))
     const active = trainerRef.current

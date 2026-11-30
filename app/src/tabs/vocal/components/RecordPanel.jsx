@@ -1,3 +1,4 @@
+import { passageNotes } from '../practice/vocalPassage.js'
 import { useOnboardingBusy, usePracticeOnboarding } from '../../../ui/onboarding/useOnboarding.js'
 import { rememberSongBars, rememberSongLine } from '../practice/songBars.js'
 import { barAt } from '../practice/takeSummary.js'
@@ -57,7 +58,7 @@ const getTransportSeconds = () => (Tone.Transport.state === 'started' ? getScore
  * result always agree. Singers learn more from a graded staff after the
  * phrase than from watching a meter during it (docs/vocal-community-research.md).
  */
-function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabase, shareSong, session = null, meterSlot = null, actionSlot = null }) {
+function RecordPanel({ scoreModel, passage, playback, sheetMusicRef, title, auth, supabase, shareSong, session = null, meterSlot = null, actionSlot = null }) {
   const melody = useMemo(
     () =>
       scoreModel
@@ -69,6 +70,14 @@ function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabas
   const [armed, setArmed] = useState(false)
   const [result, setResult] = useState(null)
   const [recording, setRecording] = useState(null)
+  const reviewAudio = useRef(null)
+  useEffect(() => {
+    const player = reviewAudio.current
+    if (!recording || !player || !globalThis.URL?.createObjectURL) return undefined
+    const url = URL.createObjectURL(recording)
+    player.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [recording])
   const [timing, setTiming] = useState(null)
   const timingFrames = useRef([])
   const [notes, setNotes] = useState(null) // { hit, missed, total }
@@ -143,13 +152,12 @@ function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabas
     setTake(null)
     clearNoteMarks()
     overlay.clear()
-    liveJudgeRef.current = { tracker: createTroubleTracker(judgedLine), cents: new Map() }
-    playback.setLoop(null) // a take is judged front to back, once
+    liveJudgeRef.current = { tracker: createTroubleTracker(passageNotes(judgedLine, passage)), cents: new Map() }
     playback.stop()
-    await mic.start()
-    await playback.play()
+    if (!(await mic.start())) return
+    await playback.play({ repeat: false })
     setArmed(true)
-  }, [clearNoteMarks, mic, overlay, playback, judgedLine, startWithMicrophone])
+  }, [clearNoteMarks, mic, overlay, playback, judgedLine, passage, startWithMicrophone])
 
   const finishAttempt = useCallback(async () => {
     setArmed(false)
@@ -157,6 +165,12 @@ function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabas
     if (playback.state === 'counting' || playback.state === 'playing' || playback.state === 'paused') playback.stop()
     const sung = [...mic.getSamples()]
     const judged = judgeNotes(sung, scoreModel.notes)
+    const line = passageNotes(judgedLine, passage)
+    judged.hit = passageNotes(judged.hit, passage)
+    judged.missed = passageNotes(judged.missed, passage)
+    judged.total = line.length
+    const inPassage = new Set(line.map((note) => note.index))
+    judged.verdicts = judged.verdicts.map((verdict, index) => inPassage.has(judgedLine[index]?.index) ? verdict : null)
     // The final word: re-grade every note (the live pass hasn't closed the last ones yet).
     overlay.clearBadges()
     const hits = new Set(judged.hit.map((note) => note.index))
@@ -165,11 +179,14 @@ function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabas
       if (hits.has(note.index) || misses.has(note.index)) gradeOnStaff(note, hits.has(note.index))
     })
     const centsByNote = new Map()
-    for (const [lineIndex, list] of liveJudgeRef.current?.cents ?? []) centsByNote.set(lineIndex, median(list))
+    const centsByScoreIndex = new Map([...liveJudgeRef.current?.cents ?? []].map(([index, list]) => [judgedLine[index].index, median(list)]))
+    line.forEach((note, index) => {
+      if (centsByScoreIndex.has(note.index)) centsByNote.set(index, centsByScoreIndex.get(note.index))
+    })
     setTake(
       summarizeTake({
-        line: judgedLine,
-        hits: new Set(judgedLine.flatMap((note, i) => (hits.has(note.index) ? [i] : []))),
+        line,
+        hits: new Set(line.flatMap((note, i) => (hits.has(note.index) ? [i] : []))),
         centsByNote,
         bars: scoreModel.bars ?? [],
       }),
@@ -178,12 +195,12 @@ function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabas
     setRecording(blob)
     const frames = timingFrames.current
     const last = frames.at(-1)
-    const full = last && Math.abs(playback.duration - last[1]) <= 0.12
+    const full = !passage && last && Math.abs(playback.duration - last[1]) <= 0.12
     setTiming(blob && frames.length > 1 && full && !shareSong?.shift ? compressTiming(frames) : null)
     setSamples(sung)
     setNotes(judged)
-    setResult(scoreAttempt(sung, melody))
-  }, [melody, mic, playback, scoreModel, overlay, judgedLine, gradeOnStaff, shareSong?.shift])
+    setResult(scoreAttempt(sung, passageNotes(melody, passage)))
+  }, [melody, mic, passage, playback, scoreModel, overlay, judgedLine, gradeOnStaff, shareSong?.shift])
 
   // Playback reaching the end (or Stop) ends the attempt. Deferred a tick so
   // the state updates in finishAttempt don't cascade inside this effect.
@@ -234,7 +251,7 @@ function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabas
       onClick={startAttempt}
       title="Plays the song and listens: you get a score at the end"
     >
-      {mic.status === 'requesting' ? 'Starting mic…' : <><Mic size="1.1em" aria-hidden="true" /> Sing</>}
+      {mic.status === 'requesting' ? 'Starting mic…' : <><Mic size="1.1em" aria-hidden="true" /> {passage && result ? 'Retry passage' : 'Sing'}</>}
     </button>
   )
   // The pitch to start on, before singing: the first note of the part, held long enough to find.
@@ -300,9 +317,10 @@ function RecordPanel({ scoreModel, playback, sheetMusicRef, title, auth, supabas
           onLoop={(spot) => {
             playback.stop()
             playback.setLoop({ start: spot.time, end: spot.endTime ?? playback.duration, label: spot.label })
-            playback.play()
+            playback.play({ preview: true })
           }}
         >
+          {recording && passage && <audio ref={reviewAudio} controls aria-label="Review your take" />}
           {recording && (
             <button
               type="button"

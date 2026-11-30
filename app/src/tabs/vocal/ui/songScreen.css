@@ -427,3 +427,18 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
+.v-passage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0 0 0.75rem;
+  min-inline-size: 0;
+}
+
+.v-passage label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}

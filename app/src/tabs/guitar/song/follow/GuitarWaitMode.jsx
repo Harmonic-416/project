@@ -298,6 +298,13 @@ function GuitarWaitMode({ api, transportHost, feedbackHost, onTransportStart, on
         {listener.status === 'error' && <span className="practice-status__error">{listener.error}</span>}
       </div></GuitarModeFeedback>
       {listener.quiet && listening && <HearingHelp />}
+      {summary && timeline.startTick != null && (
+        <button type="button" className="practice-status__link" onClick={() => {
+          stop()
+          seekToTick(api, timeline.startTick)
+          void play()
+        }}>Retry passage</button>
+      )}
       {summary && <RunReview entries={entries} verdicts={state.results} mode="wait" onSelect={(entry) => { restart({ type: 'goto', index: entry.index }); seekToTick(api, entry.tick) }} />}
       {summary && summary.scored > 0 && take && auth && shareSong && (
         <ShareAttempt

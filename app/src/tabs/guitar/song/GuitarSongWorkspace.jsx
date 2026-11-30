@@ -31,7 +31,7 @@ export default function GuitarSongWorkspace({ song, workspace, practice, playbac
     onSessions, onBack, exportScore, exportError, storageNotice,
   } = workspace
   const {
-    mode, changeMode, ready, modes, passageKey, changeSection, passageSettings, savedSection, entries,
+    mode, changeMode, ready, modes, passageKey, changeSection, passageSettings, passageNotice, savedSection, entries,
     practiceTimeline, passageTempo, setPassageTempo, shift, changeShift, shiftDisabled, shiftLimits, shiftError,
     tracks, practised, changeTrack, hasOthers, accompaniment, changeAccompaniment, easy, changeEasy,
     sectionStart, sectionEnd, practiceSession,
@@ -91,6 +91,8 @@ export default function GuitarSongWorkspace({ song, workspace, practice, playbac
             controlsDisabled={viewingShared || (mode === 'trouble' && player.state === 'playing')}
             backingActive={backingActive}
           />
+          {!viewingShared && passageNotice && <p role="status">{passageNotice}</p>}
+          {section && backingActive && <p role="status">The selected score passage is kept for practice. Backing audio uses its own playback range.</p>}
           {!viewingShared && <div ref={setTransportHost} className="guitar-song__transport-slot" />}
           {!viewingShared && (score.masterBars?.length > 0 || section?.loop) && (
             <div className="song-workspace__section-tools">
@@ -246,8 +248,8 @@ export default function GuitarSongWorkspace({ song, workspace, practice, playbac
                   speed={speed}
                   setTrainingTempo={setTrainingTempo}
                   stopTrainingRef={stopTrainingRef}
-                  onPassageLoopChange={savedSection ? changePassageLoop : undefined}
-                  onClearPassage={savedSection ? () => changeSection(null) : undefined}
+                  onPassageLoopChange={section ? changePassageLoop : undefined}
+                  onClearPassage={section ? () => changeSection(null) : undefined}
                 />
               </>
             ) : (
@@ -271,9 +273,9 @@ export default function GuitarSongWorkspace({ song, workspace, practice, playbac
                     }}
                     disabled={!ready}
                   />
-                  {(!section || savedSection || backingActive) && <SongTransportExtras api={api} disabled={!ready || (savedSection && player.state === 'playing')}
-                    onLoopChange={savedSection && !backingActive ? changePassageLoop : undefined}
-                    onClear={backingActive ? () => backingTransport.current?.clearSelection() : savedSection ? () => changeSection(null) : undefined} />}
+                  <SongTransportExtras api={api} disabled={!ready || (savedSection && player.state === 'playing')}
+                    onLoopChange={section && !backingActive ? changePassageLoop : undefined}
+                    onClear={backingActive ? () => backingTransport.current?.clearSelection() : section ? () => changeSection(null) : undefined} />
                 </>
               )
             )}
