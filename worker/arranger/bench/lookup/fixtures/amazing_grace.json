@@ -1,0 +1,112 @@
+{
+ "id": "amazing_grace",
+ "fixture": true,
+ "found": {
+  "lyrics": true,
+  "chords": true
+ },
+ "lyrics": {
+  "synced": [],
+  "plain": [
+   "Amazing grace, how sweet the sound",
+   "That saved a wretch like me",
+   "I once was lost, but now am found",
+   "Was blind, but now I see",
+   "",
+   "'Twas grace that taught my heart to fear",
+   "And grace my fears relieved",
+   "How precious did that grace appear",
+   "The hour I first believed",
+   "",
+   "Through many dangers, toils and snares",
+   "I have already come",
+   "'Tis grace hath brought me safe thus far",
+   "And grace will lead me home"
+  ]
+ },
+ "chords": {
+  "key": "G",
+  "capo": 0,
+  "lines": [
+   {
+    "section": "Verse 1",
+    "text": "Amazing grace, how sweet the sound",
+    "chords": [
+     {
+      "chord": "G",
+      "at": 1
+     },
+     {
+      "chord": "G7",
+      "at": 8
+     },
+     {
+      "chord": "C",
+      "at": 19
+     },
+     {
+      "chord": "G",
+      "at": 29
+     }
+    ]
+   },
+   {
+    "section": "Verse 1",
+    "text": "That saved a wretch like me",
+    "chords": [
+     {
+      "chord": "D",
+      "at": 25
+     }
+    ]
+   },
+   {
+    "section": "Verse 1",
+    "text": "I once was lost, but now am found",
+    "chords": [
+     {
+      "chord": "G",
+      "at": 2
+     },
+     {
+      "chord": "G7",
+      "at": 11
+     },
+     {
+      "chord": "C",
+      "at": 21
+     },
+     {
+      "chord": "G",
+      "at": 28
+     }
+    ]
+   },
+   {
+    "section": "Verse 1",
+    "text": "Was blind, but now I see",
+    "chords": [
+     {
+      "chord": "Em",
+      "at": 4
+     },
+     {
+      "chord": "D",
+      "at": 15
+     },
+     {
+      "chord": "G",
+      "at": 21
+     }
+    ]
+   }
+  ],
+  "progression": [
+   "G",
+   "G7",
+   "C",
+   "D",
+   "Em"
+  ]
+ }
+}

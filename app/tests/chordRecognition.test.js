@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beatChroma, recognizeChords } from '../src/tabs/guitar/song/transcribe/chords.js'
+import { bassByBeat, beatChroma, chordScores, recognizeChords, TEMPLATES } from '../src/tabs/guitar/song/transcribe/chords.js'
 
 const FPS = 86
 const frameTime = (f) => f / FPS
@@ -60,5 +60,20 @@ describe('chords on every beat', () => {
   it('takes the root from the bass: A–C–E over A is Am, over C it’s C6-ish C', () => {
     const { frames, beats } = activations([...Array(4).fill([45, 52, 57, 60, 64]), ...Array(4).fill([48, 52, 55, 60, 64])])
     expect(ids(recognizeChords(beatChroma(frames, frameTime, beats)))).toEqual([...Array(4).fill('Am'), ...Array(4).fill('C')])
+  })
+})
+
+describe('the root from a separated bass', () => {
+  it('names the bass on each beat, its lowest strong pitch, not an overtone', () => {
+    // E2 with its octave and twelfth ringing; A1 alone; silence; D2 under a high guitar note (above the bass range).
+    const { frames, beats } = activations([[40, 52, 59], [33], [], [38, 74]])
+    expect(bassByBeat(frames, frameTime, beats)).toEqual([4, 9, null, 2])
+  })
+
+  it('lets a beat carry a bigger bonus for the root in the bass', () => {
+    const profile = { chroma: TEMPLATES.find((t) => t.id === 'Am').vector, bass: 0 } // A–C–E with C in the bass
+    const score = (p, id) => chordScores(p)[TEMPLATES.findIndex((t) => t.id === id)]
+    expect(score(profile, 'C') - score({ ...profile, bass: null }, 'C')).toBeCloseTo(0.06)
+    expect(score({ ...profile, bassBonus: 0.12 }, 'C') - score({ ...profile, bass: null }, 'C')).toBeCloseTo(0.12)
   })
 })

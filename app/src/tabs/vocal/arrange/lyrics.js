@@ -255,6 +255,24 @@ export function placeLyrics(melody, words, toSlot) {
   placed.forEach((word, w) => {
     const next = placed[w + 1]?.slot ?? Infinity
     while (n < out.length && out[n].start < word.slot - 1) n += 1
+    // Syllables already placed (word.syllables: [{ text, start }], e.g. a chord sheet's words lined up with the notes): each on the note it was placed on.
+    if (word.syllables?.length) {
+      const sung = []
+      for (const s of word.syllables) {
+        const slot = toSlot(s.start)
+        while (n < out.length && out[n].start < slot - 1) n += 1
+        // Of the notes within a sixteenth of the syllable, the one that starts on it (a note a sixteenth early may be the last syllable's melisma).
+        if (n + 1 < out.length && out[n].start < slot && out[n + 1].start === slot) n += 1
+        // Not the next word's note — unless the syllable starts exactly on this one (words a sixteenth apart).
+        if (n >= out.length || out[n].start > slot + 1 || (out[n].start >= next - 1 && out[n].start !== slot)) continue
+        sung.push({ note: out[n], text: s.text })
+        n += 1
+      }
+      sung.forEach(({ note, text }, i) => {
+        note.lyric = { text, syllabic: syllabic(i, sung.length) }
+      })
+      return
+    }
     const notes = []
     let k = n
     while (k < out.length && out[k].start < Math.max(word.slot + 1, Math.min(next - 1, word.until + 4))) notes.push(out[k++])

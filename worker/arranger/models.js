@@ -11,6 +11,11 @@ import { join } from 'node:path'
  *   separator  htdemucs_6s (55 MB), downloaded once into CACHE_DIR
  *   beats      Beat This! (app/public/beat-this/)
  *   basicPitch Basic Pitch (app/node_modules/@spotify/basic-pitch/model/)
+ *   pitch      (ARRANGER_FRONT=separation only) RMVPE (186 MB, MIT;
+ *              Scicom-intl/rmvpe-onnx), the singer's f0, downloaded once
+ *              into CACHE_DIR; FCPE (48 MB, MIT) if RMVPE can't be had,
+ *              or with ARRANGER_PITCH=fcpe; ARRANGER_PITCH=none for Basic
+ *              Pitch on the singer instead
  */
 
 const app = new URL('../../app/', import.meta.url)
@@ -20,6 +25,41 @@ const { BasicPitch } = appRequire('@spotify/basic-pitch')
 
 const SEPARATOR_URL =
   'https://huggingface.co/Andremi/audioweb-models/resolve/953d0a9e46fd364860c9413ee4c7a9aa4fbcae4b/demucs_htdemucs_6s_s78_fp16w_ca.onnx'
+
+// Pinned revisions of the pitch trackers' ONNX exports (app/src/tabs/vocal/arrange/pitch.js's MODEL_URLS), with their sizes in MB.
+const PITCH = {
+  rmvpe: { url: 'https://huggingface.co/Scicom-intl/rmvpe-onnx/resolve/df25b8a1296f183d0bd8ddabeb616f0dcbf26d54/rmvpe.onnx', file: 'rmvpe.onnx', mb: 186 },
+  fcpe: { url: 'https://huggingface.co/Scicom-intl/fcpe-onnx/resolve/11b6e6f968224227acd682cee8397ebe5b1821e5/fcpe.onnx', file: 'fcpe.onnx', mb: 48 },
+}
+
+/** A model file in `cacheDir`, downloaded from `url` the first time. */
+async function cached(cacheDir, file, url, label) {
+  mkdirSync(cacheDir, { recursive: true })
+  const path = join(cacheDir, file)
+  if (!existsSync(path)) {
+    console.log(`[models] downloading ${label} …`)
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(`${file} download: HTTP ${response.status}`)
+    writeFileSync(`${path}.part`, Buffer.from(await response.arrayBuffer()))
+    renameSync(`${path}.part`, path)
+  }
+  return new Uint8Array(readFileSync(path))
+}
+
+/** The singer's pitch tracker as arrangeAudio's `models.pitch` ({ model, kind }), or null for Basic Pitch. */
+async function pitchModel(cacheDir) {
+  const wanted = (process.env.ARRANGER_PITCH || 'rmvpe').toLowerCase()
+  if (wanted === 'none') return null
+  for (const kind of wanted === 'fcpe' ? ['fcpe'] : ['rmvpe', 'fcpe']) {
+    try {
+      const { url, file, mb } = PITCH[kind]
+      return { kind, model: await cached(cacheDir, file, url, `the pitch tracker ${kind} (${mb} MB)`) }
+    } catch (err) {
+      console.warn(`[models] ${kind} unavailable (${err.message})`)
+    }
+  }
+  return null
+}
 
 async function separatorBytes(cacheDir) {
   mkdirSync(cacheDir, { recursive: true })
@@ -85,15 +125,27 @@ async function fastTensorFlow() {
   await tf.setBackend('cpu')
 }
 
-/** { runtime, separator, beats, basicPitch }, as arrangeAudio's `models`. */
-export async function loadModels({ cacheDir }) {
+/**
+ * { runtime, separator, beats, basicPitch, pitch }, as arrangeAudio's
+ * `models`. `pitch` (the singer's pitch tracker, for the separation front
+ * end) is loaded only when asked for (ARRANGER_FRONT=separation), else
+ * null. `aligner`: also fetch the MMS forced aligner into the cache now
+ * (ARRANGER_SOLO=lyrics), so the first job doesn't wait for 317 MB.
+ */
+export async function loadModels({ cacheDir, pitch = false, aligner = false }) {
   await fastTensorFlow()
   await tf.ready()
   console.log(`[models] TensorFlow.js backend: ${tf.getBackend()}`)
-  return {
+  const models = {
     runtime: await onnxRuntime(),
     separator: await separatorBytes(cacheDir),
     beats: new Uint8Array(readFileSync(new URL('public/beat-this/small0.onnx', app))),
     basicPitch: basicPitchFromDisk(),
+    pitch: pitch ? await pitchModel(cacheDir) : null,
   }
+  if (aligner) {
+    const { alignerFile } = await import('./forcedAlign.js')
+    await alignerFile(cacheDir).catch((err) => console.warn(`[models] the MMS aligner couldn't be fetched now (${err.message}); the lyrics-first solo will try again per job`))
+  }
+  return models
 }

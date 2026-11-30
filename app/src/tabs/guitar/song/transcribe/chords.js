@@ -83,12 +83,48 @@ export function beatChroma(frames, frameTime, beats) {
   })
 }
 
-/** How well each template fits one beat's profile (cosine, with the kind's penalty and the bass bonus), in TEMPLATES' order. */
-export function chordScores({ chroma, bass }) {
+/**
+ * Per beat, the bass's pitch class from Basic Pitch's activations on a
+ * separated bass (or null where it is silent): of the pitches below
+ * `below` (MIDI), the lowest holding at least `share` of the strongest's
+ * mean activation, so an overtone an octave or a twelfth up doesn't win.
+ * Arguments as beatChroma's.
+ */
+export function bassByBeat(frames, frameTime, beats, { below = 52, share = 0.6, floor = 0.12 } = {}) {
+  const top = Math.min(88, below - 21)
+  const spans = beats.map((start, i) => [start, beats[i + 1] ?? start + (beats[i] - (beats[i - 1] ?? start - 0.5))])
+  const sums = spans.map(() => new Float64Array(top))
+  const counts = new Array(spans.length).fill(0)
+  let span = 0
+  for (let f = 0; f < frames.length; f += 1) {
+    const t = frameTime(f)
+    while (span < spans.length && t >= spans[span][1]) span += 1
+    if (span >= spans.length) break
+    if (t < spans[span][0]) continue
+    counts[span] += 1
+    for (let p = 0; p < top; p += 1) if (frames[f][p] > 0.05) sums[span][p] += frames[f][p]
+  }
+  return sums.map((sum, i) => {
+    if (!counts[i]) return null
+    let strongest = 0
+    for (let p = 0; p < top; p += 1) strongest = Math.max(strongest, sum[p] / counts[i])
+    if (strongest < floor) return null
+    for (let p = 0; p < top; p += 1) if (sum[p] / counts[i] >= share * strongest) return (p + 21) % 12
+    return null
+  })
+}
+
+/**
+ * How well each template fits one beat's profile (cosine, with the kind's
+ * penalty and the bass bonus), in TEMPLATES' order. A profile may carry its
+ * own `bassBonus`, when its bass was heard on its own (a separated bass
+ * stem) and deserves more weight than the lowest note of a mix.
+ */
+export function chordScores({ chroma, bass, bassBonus = BASS_BONUS }) {
   return TEMPLATES.map(({ root, kind, vector }) => {
     let s = 0
     for (let i = 0; i < 12; i += 1) s += chroma[i] * vector[i]
-    return s - KIND_PENALTY[kind] + (bass === root ? BASS_BONUS : 0)
+    return s - KIND_PENALTY[kind] + (bass === root ? bassBonus : 0)
   })
 }
 
@@ -158,7 +194,8 @@ export function recognizeChords(beatProfiles, { beatsPerBar = 4, firstDownbeat =
 // ── Chord names ──────────────────────────────────────────────────────────
 
 const ROOT_SPELLING = { 1: ['C', 1], 3: ['E', -1], 6: ['F', 1], 8: ['A', -1], 10: ['B', -1] }
-const HARMONY_KIND = { major: 'major', minor: 'minor', 7: 'dominant', maj7: 'major-seventh', m7: 'minor-seventh', sus2: 'suspended-second', sus4: 'suspended-fourth' }
+// dim / aug / 5 never come out of recognition (VOCABULARY), but a looked-up chord sheet has them.
+const HARMONY_KIND = { major: 'major', minor: 'minor', 7: 'dominant', maj7: 'major-seventh', m7: 'minor-seventh', sus2: 'suspended-second', sus4: 'suspended-fourth', dim: 'diminished', aug: 'augmented', 5: 'power' }
 
 /** A chord name as MusicXML: <harmony> with its root and kind. */
 export function harmonyXml({ root, kind }) {

@@ -187,22 +187,131 @@ async function openSeparator(ort, model, providers) {
   return { session: await ort.InferenceSession.create(model, { executionProviders: ['wasm'] }), gpu: false }
 }
 
-/** The model on one window (`mix` and its `spec`): source `source` (an index into SOURCES), [left, right]. */
-async function stemOf({ session }, ort, mix, spec, source) {
+/**
+ * The model on one window (`mix` and its `spec`), once, for every group in
+ * `groups` ([[source index, …], …]): each group's sources summed, as
+ * [left, right]. The frequency branch is summed before it is turned back
+ * into sound (the inverse spectrogram is linear), so a group of four
+ * sources costs one inverse transform, not four.
+ */
+async function stemsOf({ session }, ort, mix, spec, groups) {
   const output = await session.run({
     mix: new ort.Tensor('float32', mix, [1, 2, SEGMENT]),
     spec: new ort.Tensor('float32', spec, [1, 2, BINS, FRAMES, 2]),
   })
   const time = output.time.data
-  const [l, r] = inverseSpectrogram(output.freq.data, source * 4 * BINS * FRAMES, SEGMENT)
-  for (let k = 0; k < SEGMENT; k += 1) {
-    l[k] += time[(source * 2) * SEGMENT + k]
-    r[k] += time[(source * 2 + 1) * SEGMENT + k]
-  }
-  return [l, r]
+  const freq = output.freq.data
+  const size = 4 * BINS * FRAMES
+  return groups.map((group) => {
+    let branch = freq
+    let offset = group[0] * size
+    if (group.length > 1) {
+      branch = new Float32Array(size)
+      offset = 0
+      for (const source of group) for (let k = 0; k < size; k += 1) branch[k] += freq[source * size + k]
+    }
+    const [l, r] = inverseSpectrogram(branch, offset, SEGMENT)
+    for (const source of group) {
+      for (let k = 0; k < SEGMENT; k += 1) {
+        l[k] += time[(source * 2) * SEGMENT + k]
+        r[k] += time[(source * 2 + 1) * SEGMENT + k]
+      }
+    }
+    return [l, r]
+  })
 }
 
 const finite = (channels) => channels.every((samples) => samples.every(Number.isFinite))
+
+/**
+ * Windows blended into one signal as they come (overlapAdd's arithmetic,
+ * without keeping every window until the end): add(start, [left, right])
+ * per window, then finish() → [left, right].
+ */
+function blender(length, segment = SEGMENT) {
+  const weight = windowWeight(segment)
+  const out = [new Float32Array(length), new Float32Array(length)]
+  const total = new Float32Array(length)
+  return {
+    add(start, channels) {
+      for (let i = 0; i < segment && start + i < length; i += 1) {
+        total[start + i] += weight[i]
+        for (let c = 0; c < 2; c += 1) out[c][start + i] += weight[i] * channels[c][i]
+      }
+    },
+    finish() {
+      for (let i = 0; i < length; i += 1) {
+        if (total[i] > 0) {
+          out[0][i] /= total[i]
+          out[1][i] /= total[i]
+        }
+      }
+      return out
+    },
+  }
+}
+
+/** `sources` (separateSources') as [[name, [source index, …]], …]. */
+function groupsOf(sources) {
+  const named = Array.isArray(sources) ? sources.map((s) => [s, [s]]) : Object.entries(sources).map(([name, list]) => [name, [].concat(list)])
+  if (!named.length) throw new Error('No sources asked for')
+  return named.map(([name, list]) => {
+    const indices = list.map((s) => SOURCES.indexOf(s))
+    const missing = list.find((s, i) => indices[i] < 0)
+    if (missing !== undefined) throw new Error(`No such source: ${missing}`)
+    return [name, indices]
+  })
+}
+
+/**
+ * Several sources of `left`/`right` (44.1 kHz) from one pass of the model:
+ * every window is run once and each source taken from the same output.
+ * `sources` is a list of SOURCES (['vocals', 'bass']) → { vocals, bass },
+ * or an object naming sums of them ({ vocals: 'vocals', band: ['bass',
+ * 'other', 'guitar', 'piano'] }) → { vocals, band }; each value is [left,
+ * right]. A sum costs no more memory than one source. Other options as
+ * separateSource.
+ */
+export async function separateSources([left, right], { sources = ['vocals'], onProgress, onDevice, signal, model = MODEL_URL, runtime, providers: testProviders } = {}) {
+  const named = groupsOf(sources)
+  const groups = named.map(([, indices]) => indices)
+  const { ort, providers } = runtime ? { ort: runtime, providers: testProviders } : await loadRuntime()
+  // The tests' runtimes are their own; the app's separator is opened once.
+  let current = runtime ? await openSeparator(ort, model, providers) : (separator ??= await openSeparator(ort, model, providers))
+  onDevice?.(current.gpu ? 'gpu' : 'cpu')
+  const length = left.length
+  const starts = windowsFor(length)
+  const blends = groups.map(() => blender(length))
+  const mix = new Float32Array(2 * SEGMENT)
+  const spec = new Float32Array(2 * BINS * FRAMES * 2)
+  for (const [i, start] of starts.entries()) {
+    signal?.throwIfAborted()
+    mix.fill(0)
+    mix.set(left.subarray(start, start + SEGMENT), 0)
+    mix.set(right.subarray(start, start + SEGMENT), SEGMENT)
+    spectrogram(mix.subarray(0, SEGMENT), spec, 0)
+    spectrogram(mix.subarray(SEGMENT), spec, 1)
+    let stems = null
+    try {
+      stems = await stemsOf(current, ort, mix, spec, groups)
+    } catch (err) {
+      if (!current.gpu) throw err
+      console.warn('[transcribe] The graphics card failed; finishing on the CPU.', err)
+    }
+    if (current.gpu && !(stems && stems.every(finite))) {
+      if (stems) console.warn('[transcribe] The graphics card returned NaN or infinite values; finishing on the CPU.')
+      await current.session.release().catch(() => {})
+      current = await openSeparator(ort, model, ['wasm'])
+      if (!runtime) separator = current
+      onDevice?.('cpu')
+      stems = await stemsOf(current, ort, mix, spec, groups)
+    }
+    stems.forEach((channels, g) => blends[g].add(start, channels))
+    onProgress?.((i + 1) / starts.length)
+    await new Promise((resolve) => setTimeout(resolve, 0)) // let the page paint
+  }
+  return Object.fromEntries(named.map(([name], g) => [name, blends[g].finish()]))
+}
 
 /**
  * One source of `left`/`right` (44.1 kHz) as [left, right]: `source` is one
@@ -214,45 +323,10 @@ const finite = (channels) => channels.every((samples) => samples.every(Number.is
  * rest of the song goes to the CPU. `model` (URL or bytes), `runtime` (an
  * onnxruntime module) and `providers` are for the tests, which run in Node.
  */
-export async function separateSource([left, right], { source = 'guitar', onProgress, onDevice, signal, model = MODEL_URL, runtime, providers: testProviders } = {}) {
-  const index = SOURCES.indexOf(source)
-  if (index < 0) throw new Error(`No such source: ${source}`)
-  const { ort, providers } = runtime ? { ort: runtime, providers: testProviders } : await loadRuntime()
-  // The tests' runtimes are their own; the app's separator is opened once.
-  let current = runtime ? await openSeparator(ort, model, providers) : (separator ??= await openSeparator(ort, model, providers))
-  onDevice?.(current.gpu ? 'gpu' : 'cpu')
-  const length = left.length
-  const starts = windowsFor(length)
-  const pieces = []
-  const mix = new Float32Array(2 * SEGMENT)
-  const spec = new Float32Array(2 * BINS * FRAMES * 2)
-  for (const [i, start] of starts.entries()) {
-    signal?.throwIfAborted()
-    mix.fill(0)
-    mix.set(left.subarray(start, start + SEGMENT), 0)
-    mix.set(right.subarray(start, start + SEGMENT), SEGMENT)
-    spectrogram(mix.subarray(0, SEGMENT), spec, 0)
-    spectrogram(mix.subarray(SEGMENT), spec, 1)
-    let channels = null
-    try {
-      channels = await stemOf(current, ort, mix, spec, index)
-    } catch (err) {
-      if (!current.gpu) throw err
-      console.warn('[transcribe] The graphics card failed; finishing on the CPU.', err)
-    }
-    if (current.gpu && !(channels && finite(channels))) {
-      if (channels) console.warn('[transcribe] The graphics card returned NaN or infinite values; finishing on the CPU.')
-      await current.session.release().catch(() => {})
-      current = await openSeparator(ort, model, ['wasm'])
-      if (!runtime) separator = current
-      onDevice?.('cpu')
-      channels = await stemOf(current, ort, mix, spec, index)
-    }
-    pieces.push({ start, channels })
-    onProgress?.((i + 1) / starts.length)
-    await new Promise((resolve) => setTimeout(resolve, 0)) // let the page paint
-  }
-  return overlapAdd(pieces, length)
+export async function separateSource(channels, { source = 'guitar', ...options } = {}) {
+  if (!SOURCES.includes(source)) throw new Error(`No such source: ${source}`)
+  const { stem } = await separateSources(channels, { ...options, sources: { stem: source } })
+  return stem
 }
 
 /** The guitar of `left`/`right` (44.1 kHz), as separateSource. */

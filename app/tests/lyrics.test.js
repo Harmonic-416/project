@@ -119,6 +119,16 @@ describe('lyrics under the notes', () => {
     ])
   })
 
+  it('puts already-placed syllables on their own notes, a melisma inside the word included', () => {
+    // "over" on notes 1 and 3 (note 2, at 2 s, continues "o"), "me" on note 4.
+    const words = [
+      { text: 'over', start: 1, end: 2.9, syllables: [{ text: 'o', start: 1 }, { text: 'ver', start: 2.5 }] },
+      { text: 'me', start: 3, end: 3.9, syllables: [{ text: 'me', start: 3 }] },
+    ]
+    const sung = placeLyrics(melody, words, toSlot)
+    expect(sung.slice(1, 5).map((e) => e.lyric ?? null)).toEqual([{ text: 'o', syllabic: 'begin' }, null, { text: 'ver', syllabic: 'end' }, { text: 'me', syllabic: 'single' }])
+  })
+
   it('leaves out a word with no note of its own', () => {
     const sung = placeLyrics(melody.slice(0, 1), [{ text: 'lost', start: 9, end: 9.5 }], toSlot)
     expect(sung[0].lyric).toBeUndefined()

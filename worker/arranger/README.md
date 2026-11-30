@@ -42,6 +42,91 @@ To try the pipeline without Supabase:
 cd worker/arranger && npm run once -- <YouTube id | audio file> out.musicxml ttbb
 ```
 
+## The new pipeline (off unless switched on)
+
+Three switches in `~/.config/harmonic-arranger.env` turn on the
+separation-first front end, the a cappella texture backing and the
+lyrics-first solo (`config.js`). Each is off when unset: a worker without
+them, and the browser (`arrangeFile`, which never runs the heavy models),
+arrange exactly as before. The log's first lines say which pipeline runs
+(`arranger: front end …, backing …, solo …`).
+
+To turn it on, add these lines to `~/.config/harmonic-arranger.env` and
+restart with `run.sh`:
+
+```bash
+ARRANGER_FRONT=separation
+ARRANGER_TEXTURE=1
+ARRANGER_SOLO=lyrics
+```
+
+To turn it off again, delete (or comment out) the three lines and run
+`run.sh` again. They are independent: `ARRANGER_TEXTURE=1` alone changes
+only the backing; `ARRANGER_FRONT=separation` alone only the front end.
+`ARRANGER_SOLO=lyrics` needs `ARRANGER_FRONT=separation` (it reads the
+singer's pitch from that front end) and is ignored, with a warning in the
+log, without it.
+
+- **`ARRANGER_FRONT=separation`**: one htdemucs_6s pass gives three
+  stems: the singer, the bass, and the band without singer or drums. The
+  tune comes from RMVPE, a pitch tracker for singing, on the singer at
+  16 kHz, cut into notes by `app/src/tabs/vocal/arrange/pitch.js`;
+  `ARRANGER_PITCH=fcpe` uses FCPE instead (also the fallback when RMVPE
+  can't be downloaded), `ARRANGER_PITCH=none` Basic Pitch on the singer.
+  The chords come from Basic Pitch on the band, with the bass stem naming
+  the root (the whole song when the band is near silent, i.e. a cappella).
+- **`ARRANGER_TEXTURE=1`**: the backing is written by
+  `app/src/tabs/vocal/arrange/texture.js` (a bass line first, the upper
+  parts on rhythm cells, block harmony in the final chorus only) instead
+  of block chords.
+- **`ARRANGER_SOLO=lyrics`**: when LRCLIB (the lookup the worker already
+  does, below) has **synced** lyrics for the song and its track is this
+  recording (durations within 3 s), each lyric line is force-aligned on the
+  singer inside its LRCLIB time window with the MMS aligner
+  (`forcedAlign.js`), and the solo is written one note per syllable, its
+  pitch read off the singer's f0 (`lyricsFirst.js`,
+  `app/src/tabs/vocal/arrange/solo.js`). It replaces the tracked tune only
+  if the alignment clears `lyricsFirst.js`'s `SANITY` bars (at least 4
+  lines, 60% of them aligned, 80% of syllables on a note); otherwise the
+  tune and Whisper's word placement are kept as before. Whisper is skipped
+  when the lyrics-first solo is used. The log says which path ran and why
+  (`solo: lyrics-first (…)` / `solo: tracked tune (reason)`), and the job's
+  `summary` records `solo`, `soloReason`, `frontEnd` and `backing`;
+  `summary.lyrics` is `'aligned'` for a lyrics-first solo, and the Vocal tab
+  says so under the score.
+
+Chords are always heard from the audio: there is no licensed chord-sheet
+API, so the bench's chord-sheet lookup (`bench/adapters/lookup.js`) stays
+bench-only.
+
+### Models and licences
+
+All are downloaded once into `CACHE_DIR` (default
+`~/.cache/harmonic-arranger`) from pinned Hugging Face revisions, and
+fetched when the worker starts with the switch on, so the first job does
+not wait for them:
+
+| model | switch | size | licence | source (pinned in) |
+|---|---|---|---|---|
+| htdemucs_6s | always | 55 MB | MIT | `models.js` `SEPARATOR_URL` |
+| RMVPE | `ARRANGER_FRONT=separation` | 186 MB | MIT | `models.js` `PITCH` (`Scicom-intl/rmvpe-onnx`) |
+| FCPE | `ARRANGER_PITCH=fcpe` / fallback | 48 MB | MIT | `models.js` `PITCH` (`Scicom-intl/fcpe-onnx`) |
+| MMS forced aligner (int8) | `ARRANGER_SOLO=lyrics` | 317 MB | **CC BY-NC 4.0** | `forcedAlign.js` `REVISION` (`onnx-community/mms-300m-1130-forced-aligner-ONNX`) |
+
+The MMS aligner's weights are **non-commercial** (CC BY-NC 4.0): fine for
+this course project, not for a commercial product. `MMS_ALIGN_MODEL=model`
+picks the fp32 file (1.26 GB) instead.
+
+### Known weak spots of the lyrics-first solo
+
+- Under a quiet entry the f0 can follow the bass or a guitar in the vocal
+  stem, so a few notes drop an octave or more.
+- A few words are dropped in fast passages, and some syllables come out as
+  tied sixteenths.
+- When the beat tracker misreads an a cappella intro, that intro's rhythm
+  is squeezed into too few bars.
+- The forced alignment was never scored against a hand-timed real song.
+
 ## Lyrics
 
 `songLyrics.js` looks up the song's published lyrics on
@@ -55,7 +140,8 @@ each word's time. `app/src/tabs/vocal/arrange/lyrics.js` lines the two up
 words into syllables and puts them under the notes. If LRCLIB has nothing,
 Whisper's words are used as heard; if lyrics fail altogether the
 arrangement is still written, without words. The job's `summary.lyrics`
-says which ('official', 'heard' or null). Whisper adds ~40 s a song.
+says which ('official', 'heard', 'aligned' — the lyrics-first solo above —
+or null). Whisper adds ~40 s a song.
 
 ## Who can use it
 
@@ -78,6 +164,15 @@ most of it separating the vocals. Basic Pitch runs on TensorFlow.js's
 WebAssembly backend (`setup.sh` installs it next to the app's
 TensorFlow.js); `tfjs-node` needs AVX, which a Proxmox VM with the default
 CPU type doesn't expose — set the VM's CPU type to `host` to allow it.
+
+With all three switches on (measured on eduardo-vm, 16 vCPU without AVX,
+2026-11-30, `npm run once`): "Till There Was You" (134 s) took 166 s
+(separation 68 s, RMVPE 11 s, beats + MMS alignment 36 s, Basic Pitch on
+band and bass 42 s), peak RSS 4.7 GB; a 158 s Weezer song took 191 s,
+4.7 GB. The same song with the switches off took 154 s (131 s without
+loading the models), 4.3 GB. So the new pipeline costs about 30 s and
+0.4 GB more per song, and needs no AVX (everything runs on ONNX Runtime's
+CPU kernels or TensorFlow.js wasm).
 
 ## Notes
 

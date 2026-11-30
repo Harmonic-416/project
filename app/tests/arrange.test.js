@@ -122,10 +122,11 @@ describe('where the harmony changes', () => {
 describe('arranging a song', () => {
   const sungAt = (part, slot) => part.events.find((e) => e.start <= slot && e.end > slot)?.midi ?? null
 
-  for (const [voicing, melodyPart] of [['ttbb', 0], ['ttbb', 1], ['satb', 0], ['tb', 0]]) {
-    it(`writes ${voicing.toUpperCase()} with the tune in ${VOICINGS[voicing].voices[melodyPart].name}`, () => {
+  // texture: false is the block-harmony backing (harmonySegments + voiceSegments); texture: true (opt-in; the worker sets it with ARRANGER_TEXTURE=1) the a cappella texture engine (texture.js).
+  for (const texture of [false, true]) for (const [voicing, melodyPart] of [['ttbb', 0], ['ttbb', 1], ['satb', 0], ['tb', 0]]) {
+    it(`writes ${voicing.toUpperCase()} with the tune in ${VOICINGS[voicing].voices[melodyPart].name}${texture ? ' (texture)' : ' (block harmony)'}`, () => {
       const song = twinkle()
-      const result = arrangeSong(song, { voicing, melodyPart, title: 'Twinkle & Co' })
+      const result = arrangeSong(song, { voicing, melodyPart, title: 'Twinkle & Co', texture })
       const { voices } = VOICINGS[voicing]
       expect(result.parts.map((p) => p.name)).toEqual(voices.map((v) => v.name))
       expect(result.melodyPart).toBe(melodyPart)
@@ -137,7 +138,9 @@ describe('arranging a song', () => {
       expect(tune.map((e) => e.midi - result.shift)).toEqual(TWINKLE.filter((p) => p !== null))
 
       const perBar = 16
+      const bass = voices.length - 1
       const bassOnRoot = []
+      const tuneInPlace = []
       for (let slot = 0; slot < result.measures * perBar; slot += 2) {
         const sung = result.parts.map((p) => sungAt(p, slot))
         if (sung.every((p) => p === null)) continue
@@ -149,15 +152,32 @@ describe('arranging a song', () => {
           if (p === null) return
           expect(p).toBeGreaterThanOrEqual(voices[v].low - (v === melodyPart ? 3 : 0))
           expect(p).toBeLessThanOrEqual(voices[v].high + (v === melodyPart ? 3 : 0))
-          if (v !== melodyPart) expect(tones, `${part.name} at ${slot}`).toContain(p % 12)
+          // The texture's bass may step into the next chord on an offbeat eighth (an approach note).
+          const approach = texture && v === bass && slot % 4 !== 0
+          if (v !== melodyPart && !approach) expect(tones, `${part.name} at ${slot}`).toContain(p % 12)
         })
-        // Top to bottom, never crossing.
-        const heard = sung.filter((p) => p !== null)
-        for (let i = 1; i < heard.length; i += 1) expect(heard[i], `slot ${slot}`).toBeLessThan(heard[i - 1])
-        if (sung.at(-1) !== null) bassOnRoot.push(sung.at(-1) % 12 === tones[0])
+        if (texture) {
+          // The backing parts top to bottom, never crossing; the tune kept clear of them nearly always.
+          const backing = sung.filter((p, v) => p !== null && v !== melodyPart)
+          for (let i = 1; i < backing.length; i += 1) expect(backing[i], `slot ${slot}`).toBeLessThan(backing[i - 1])
+          if (sung[melodyPart] !== null) tuneInPlace.push(sung.every((p, v) => p === null || v === melodyPart || (v < melodyPart ? p > sung[melodyPart] : p < sung[melodyPart])))
+          if (sung[bass] !== null && slot % perBar === 0) bassOnRoot.push(sung[bass] % 12 === tones[0])
+        } else {
+          // Top to bottom, never crossing.
+          const heard = sung.filter((p) => p !== null)
+          for (let i = 1; i < heard.length; i += 1) expect(heard[i], `slot ${slot}`).toBeLessThan(heard[i - 1])
+          if (sung.at(-1) !== null) bassOnRoot.push(sung.at(-1) % 12 === tones[0])
+        }
       }
-      // Mostly on the root; an inversion where the third would otherwise be missing.
-      expect(bassOnRoot.filter(Boolean).length / bassOnRoot.length).toBeGreaterThanOrEqual(0.7)
+      if (texture) {
+        // The bass on the root at every bar line, and the tune mostly clear of the backing (a low lead in Tenor 2 has the
+        // baritone above it at times, as a barbershop baritone sings above the lead).
+        expect(bassOnRoot.every(Boolean)).toBe(true)
+        expect(tuneInPlace.filter(Boolean).length / tuneInPlace.length).toBeGreaterThanOrEqual(0.75)
+      } else {
+        // Mostly on the root; an inversion where the third would otherwise be missing.
+        expect(bassOnRoot.filter(Boolean).length / bassOnRoot.length).toBeGreaterThanOrEqual(0.7)
+      }
 
       // A score the Vocal tab can open, a part per voice.
       expect(listParts(result.musicXml).map((p) => p.name)).toEqual(voices.map((v) => v.name))
@@ -167,10 +187,10 @@ describe('arranging a song', () => {
     })
   }
 
-  it('writes a soloist with the words over a TTBB backing on "oo" and "ah"', () => {
+  it('writes a soloist with the words over a TTBB backing on "oo" and "ah" (block harmony)', () => {
     const song = twinkle()
     const words = ['Twinkle', 'twinkle', 'little', 'star'].map((text, i) => ({ text, start: 1 + i, end: 1.9 + i }))
-    const result = arrangeSong({ ...song, words }, { voicing: 'solo_ttbb' })
+    const result = arrangeSong({ ...song, words }, { voicing: 'solo_ttbb', texture: false })
     const { voices } = VOICINGS.solo_ttbb
     expect(result.parts.map((p) => p.name)).toEqual(['Solo', 'Tenor 1', 'Tenor 2', 'Baritone', 'Bass'])
     expect(result.melodyPart).toBe(0)
@@ -238,8 +258,8 @@ describe('arranging a song', () => {
     expect(blockChord({ root: 7, kind: '7' }, backing)).toEqual([53, 50, 47, 43]) // G B D F, from G2
   })
 
-  it('backs a soloist on "oo" even without the words', () => {
-    const result = arrangeSong(twinkle(), { voicing: 'solo_ttbb' })
+  it('backs a soloist on "oo" even without the words (block harmony)', () => {
+    const result = arrangeSong(twinkle(), { voicing: 'solo_ttbb', texture: false })
     expect(result.parts[0].events.some((e) => e.lyric)).toBe(false)
     expect(result.parts[1].events.some((e) => e.lyric?.text === 'oo')).toBe(true)
   })
@@ -290,11 +310,11 @@ describe('arranging a song', () => {
     expect(result.musicXml).not.toContain('<alter>1</alter>')
   })
 
-  it('writes the words under the tune, and under the parts singing with it', () => {
+  it('writes the words under the tune, and under the parts singing with it (block harmony)', () => {
     // "Twin-kle twin-kle lit-tle star": a syllable a note, from 1 s, half a second each.
     const syll = ['Twinkle', 'twinkle', 'little', 'star']
     const words = syll.map((text, i) => ({ text, start: 1 + i, end: 1.9 + i }))
-    const result = arrangeSong({ ...twinkle(), words }, { voicing: 'ttbb' })
+    const result = arrangeSong({ ...twinkle(), words }, { voicing: 'ttbb', texture: false })
     expect(result.lyrics).toBe(true)
     const tune = result.parts[0].events
     expect(tune.slice(0, 7).map((e) => e.lyric && `${e.lyric.text}:${e.lyric.syllabic}`)).toEqual([
@@ -306,7 +326,7 @@ describe('arranging a song', () => {
     expect(bass.find((e) => e.start === tune[0].start).lyric).toEqual({ text: 'Twin', syllabic: 'begin' })
     expect(result.musicXml).toContain('<lyric number="1"><syllabic>begin</syllabic><text>Twin</text></lyric>')
     // No words given: no lyrics, not even "oo".
-    expect(arrangeSong(twinkle(), { voicing: 'ttbb' }).musicXml).not.toContain('<lyric')
+    expect(arrangeSong(twinkle(), { voicing: 'ttbb', texture: false }).musicXml).not.toContain('<lyric')
   })
 
   it('has nothing to arrange without singing', () => {
@@ -447,5 +467,25 @@ describe('moveKey', () => {
     expect(moveKey(c, 4)).toEqual({ tonic: 4, minor: false, fifths: 4, name: 'E major' })
     expect(moveKey(c, 0)).toBe(c)
     expect(moveKey({ tonic: 9, minor: true, fifths: 0, name: 'A minor' }, -2)).toEqual({ tonic: 7, minor: true, fifths: -2, name: 'G minor' })
+  })
+})
+
+describe('chords given without profiles (a chord sheet)', () => {
+  // Twinkle with a change off the half bar: F on beat 1 of bar 3, G on its beat 2 (a sheet's "F G@1").
+  const song = () => {
+    const s = twinkle()
+    s.chords = s.chords.slice()
+    s.chords[9] = G
+    return s
+  }
+  const harmonies = (xml) => [...xml.matchAll(/<harmony>.*?<root-step>(\w)<\/root-step>/g)].map((m) => m[1])
+
+  it('holds them by the half-bar by default, and takes them on any beat with chordGrid "beat"', () => {
+    const half = arrangeSong(song(), { voicing: 'solo_ttbb' })
+    const beat = arrangeSong(song(), { voicing: 'solo_ttbb', chordGrid: 'beat' })
+    expect(arrangeSong(song(), { voicing: 'solo_ttbb', chordGrid: 'half' }).musicXml).toBe(half.musicXml)
+    // The half-bar [F, G] keeps F; the beat grid writes the G a beat after it.
+    expect(harmonies(half.musicXml).join('')).toBe('CFCFCGC')
+    expect(harmonies(beat.musicXml).join('')).toBe('CFGCFCGC')
   })
 })

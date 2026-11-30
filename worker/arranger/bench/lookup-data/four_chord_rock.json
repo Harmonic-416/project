@@ -1,0 +1,27 @@
+{
+  "id": "four_chord_rock",
+  "query": "Four-Chord Rock",
+  "found": {
+    "lyrics": false,
+    "chords": false
+  },
+  "lyrics": {
+    "source": null,
+    "synced": [],
+    "plain": []
+  },
+  "chords": {
+    "source": null,
+    "key": null,
+    "capo": 0,
+    "lines": [],
+    "progression": []
+  },
+  "progression_roman_from_title": [
+    "vi",
+    "IV",
+    "I",
+    "V"
+  ],
+  "notes": "No real song identity: 'Four-Chord Rock (vi-IV-I-V)' is a generic exercise. LRCLIB search for the title returns nothing; a web search would only find thousands of unrelated vi-IV-I-V songs. The only information a user would have is the roman-numeral progression printed in the title itself (recorded in `progression_roman_from_title`, no key, so no chord symbols). found=false for both."
+}

@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node --import ./register.js worker.js",
     "once": "node --import ./register.js arrange-once.js",
-    "replay": "node --import ./register.js replay.js"
+    "replay": "node --import ./register.js replay.js",
+    "bench": "node --import ./register.js bench/run.js",
+    "bench:build": "node bench/build-set.js"
   },
   "engines": {
     "node": ">=22"

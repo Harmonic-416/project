@@ -1,0 +1,149 @@
+{
+  "id": "twinkle",
+  "query": "Twinkle Twinkle Little Star",
+  "found": {
+    "lyrics": true,
+    "chords": true
+  },
+  "lyrics": {
+    "source": "https://riffspot.com/music/chords-and-lyrics/twinkle-twinkle-little-star/200",
+    "synced": [],
+    "plain": [
+      "Twinkle, twinkle, little star,",
+      "How I wonder what you are.",
+      "Up above the world so high,",
+      "Like a diamond in the sky.",
+      "Twinkle, twinkle, little star,",
+      "How I wonder what you are."
+    ]
+  },
+  "chords": {
+    "source": "https://riffspot.com/music/chords-and-lyrics/twinkle-twinkle-little-star/200",
+    "key": "C",
+    "capo": 0,
+    "lines": [
+      {
+        "section": "Verse 1",
+        "text": "Twinkle, twinkle, little star,",
+        "chords": [
+          {
+            "chord": "C",
+            "at": 0
+          },
+          {
+            "chord": "F",
+            "at": 18
+          },
+          {
+            "chord": "C",
+            "at": 25
+          }
+        ]
+      },
+      {
+        "section": "Verse 1",
+        "text": "How I wonder what you are.",
+        "chords": [
+          {
+            "chord": "F",
+            "at": 0
+          },
+          {
+            "chord": "C",
+            "at": 6
+          },
+          {
+            "chord": "G",
+            "at": 13
+          },
+          {
+            "chord": "C",
+            "at": 22
+          }
+        ]
+      },
+      {
+        "section": "Verse 1",
+        "text": "Up above the world so high,",
+        "chords": [
+          {
+            "chord": "F",
+            "at": 4
+          },
+          {
+            "chord": "C",
+            "at": 13
+          },
+          {
+            "chord": "G",
+            "at": 22
+          }
+        ]
+      },
+      {
+        "section": "Verse 1",
+        "text": "Like a diamond in the sky.",
+        "chords": [
+          {
+            "chord": "C",
+            "at": 0
+          },
+          {
+            "chord": "F",
+            "at": 7
+          },
+          {
+            "chord": "C",
+            "at": 15
+          },
+          {
+            "chord": "G",
+            "at": 22
+          }
+        ]
+      },
+      {
+        "section": "Verse 1",
+        "text": "Twinkle, twinkle, little star,",
+        "chords": [
+          {
+            "chord": "C",
+            "at": 0
+          },
+          {
+            "chord": "F",
+            "at": 18
+          },
+          {
+            "chord": "C",
+            "at": 25
+          }
+        ]
+      },
+      {
+        "section": "Verse 1",
+        "text": "How I wonder what you are.",
+        "chords": [
+          {
+            "chord": "F",
+            "at": 0
+          },
+          {
+            "chord": "C",
+            "at": 6
+          },
+          {
+            "chord": "G",
+            "at": 13
+          },
+          {
+            "chord": "C",
+            "at": 22
+          }
+        ]
+      }
+    ],
+    "progression": []
+  },
+  "notes": "Public-domain nursery rhyme (Jane Taylor words, French melody). plain = verse 1 only as printed with chords (6 lines, the first couplet repeated at the end); Taylor's other verses exist (guitartabs.cc nursery_rhyme sheet prints two more) but kids' recordings almost always sing verse 1 only, and nothing in the bench title says otherwise. Synced lyrics skipped: LRCLIB's 'Twinkle Twinkle Little Star' hits are unrelated songs (Bollywood film song) or covers with different verses. Cross-check: guitartabs.cc misc_children (key C) agrees chord for chord except G7 for G and an extra C at the start of line 3; guitartabs.cc nursery_rhyme (key C, capo 1 'or none') is a different harmonisation (C G Dm G / F C G C / G F C G ...) and disagrees with both; went with the two that agree."
+}

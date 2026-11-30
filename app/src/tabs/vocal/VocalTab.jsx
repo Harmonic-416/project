@@ -1267,6 +1267,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
               )}
               {arrangement.lyrics === 'official' && 'The lyrics are the published ones, placed by ear. '}
               {arrangement.lyrics === 'heard' && 'The lyrics are as heard by ear, so check them. '}
+              {arrangement.lyrics === 'aligned' && 'The tune is written from the published lyrics, a note for each syllable, pitched and timed by ear. '}
               The harmony is written new from the song’s chords, and the notes are heard by ear: give it a listen and
               fix what’s off.
             </p>
