@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { leadLine } from '../../../../app/src/tabs/vocal/arrange/arrange.js'
+import { gridChords, leadLine } from '../../../../app/src/tabs/vocal/arrange/arrange.js'
 import { APP_KIND } from '../lib/chords.js'
 import { fromBeats, lookupAlign, readTune } from '../lookup/align.js'
 import { readSheet } from '../lookup/sheet.js'
@@ -16,9 +16,12 @@ import { readSheet } from '../lookup/sheet.js'
  * baseline isolates the input.
  *
  *   - chords: the sheet's, per beat (arrangeSong's `chords`, with
- *     `profiles` left out so the arranger takes them as given, held by
- *     the half-bar — gridChords — rather than heard again); beats the
- *     sheet does not cover (intro, solo, outro) keep the arranger's own.
+ *     `profiles` left out so the arranger takes them as given rather than
+ *     heard again, and `chordGrid: 'beat'` so a change stays on the beat
+ *     the alignment put it on); beats the sheet does not cover (intro,
+ *     solo, outro) keep the arranger's own, held by the half-bar
+ *     (gridChords) as before. LOOKUP_CHORD_GRID=half holds every beat by
+ *     the half-bar instead (the grid before 2026-11-30, 3/4: whole bar).
  *   - words: the lyric syllables placed on the tune's notes, given to
  *     arrangeSong as timed words (its placeLyrics writes them).
  *   - fallback: no lookup file, or an alignment below align.js's
@@ -50,7 +53,20 @@ export async function setup() {
   const backend = process.env.LOOKUP_BACKEND
   const mod = backend ? await import(pathToFileURL(backend).href) : await import('../../../../app/src/tabs/vocal/arrange/arrange.js')
   const options = process.env.LOOKUP_ARRANGE_OPTS ? JSON.parse(process.env.LOOKUP_ARRANGE_OPTS) : {}
-  return { arrangeSong: mod.arrangeSong, options, dataDir: process.env.LOOKUP_DATA || join(HERE, 'lookup-data'), backend: backend ?? 'baseline' }
+  const chordGrid = process.env.LOOKUP_CHORD_GRID === 'half' ? 'half' : 'beat'
+  return { arrangeSong: mod.arrangeSong, options, chordGrid, dataDir: process.env.LOOKUP_DATA || join(HERE, 'lookup-data'), backend: backend ?? 'baseline' }
+}
+
+/**
+ * The chords fed to the arranger. 'beat': the sheet's chords as the
+ * alignment timed them, and on the beats off the sheet what the half-bar
+ * grid (gridChords) made of them before. 'half': as aligned; the
+ * arranger's gridChords then holds every beat by the half-bar.
+ */
+export function sheetChords(aligned, bars, chordGrid) {
+  if (chordGrid !== 'beat' || !aligned.sheet) return aligned.chords
+  const held = gridChords(aligned.chords, bars)
+  return aligned.chords.map((c, b) => (aligned.sheet[b] ? c : held[b]))
 }
 
 export async function run(ctx, { title, voicings, analysisFile }) {
@@ -68,7 +84,10 @@ export async function run(ctx, { title, voicings, analysisFile }) {
   if (data && !sheet) info.reasons = ['the lookup found neither lyrics nor chords']
 
   // What the arranger is fed: the sheet's chords as given (no profiles: not heard again), the sheet's words.
-  const fed = aligned.chords ? { ...analysis, chords: aligned.chords, profiles: null } : { ...analysis }
+  const fed = aligned.chords ? { ...analysis, chords: sheetChords(aligned, analysis.bars, ctx.chordGrid), profiles: null } : { ...analysis }
+  // On the sheet's chords, the grid the arranger holds them on (the audio's chords, when falling back, are heard again as the baseline's).
+  const grid = aligned.chords ? { chordGrid: ctx.chordGrid } : {}
+  info.chordGrid = aligned.chords ? ctx.chordGrid : null
   // Words that fall back keep the analysis' own (Whisper's, on a front end that ran the words stage; null in the bench's saved analyses).
   fed.words = aligned.words ?? analysis.words ?? null
   if (!aligned.words && analysis.words?.length) info.words = 'audio'
@@ -78,7 +97,7 @@ export async function run(ctx, { title, voicings, analysisFile }) {
   const outputs = {}
   for (const voicing of voicings) {
     t = Date.now()
-    const result = ctx.arrangeSong(fed, { voicing, title, ...ctx.options })
+    const result = ctx.arrangeSong(fed, { voicing, title, ...grid, ...ctx.options })
     stages[`arrange:${voicing}`] = Date.now() - t
     outputs[voicing] = { musicXml: result.musicXml, melodyPart: result.melodyPart, transpose: result.shift, toSeconds, key: { tonic: result.key.tonic, minor: result.key.minor } }
   }

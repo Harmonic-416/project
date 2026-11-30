@@ -60,4 +60,53 @@ describe('the drafts’ score writer', () => {
     const names = notation.score.tracks[0].staves[0].bars[0].voices.flatMap((v) => v.beats.map((b) => b.chord?.name ?? null)).filter(Boolean)
     expect(names).toEqual(['C', 'G'])
   })
+
+  it('draws a chord change under a held note or rest on its own beat, not at the next note', async () => {
+    // One voice: a whole note C4 (bar 1), then a half-note rest and a held G4 tied over the bar line.
+    const events = [
+      { start: 0, end: 16, midi: 60 },
+      { start: 24, end: 40, midi: 67 },
+    ]
+    const harmony = (step) => ({ xml: `<harmony><root><root-step>${step}</root-step></root><kind>major</kind></harmony>` })
+    const harmonies = [
+      { slot: 0, ...harmony('C') },
+      { slot: 8, ...harmony('F') }, // beat 3 of bar 1, under the whole note
+      { slot: 20, ...harmony('A') }, // beat 2 of bar 2, inside the rest
+      { slot: 32, ...harmony('G') }, // bar 3's downbeat, under the tied G4
+      { slot: 36, ...harmony('D') }, // beat 2 of bar 3, under the same tied note
+    ]
+    const xml = partXml(events, { id: 'P1', beatsPerBar: 4, measures: 3, harmonies })
+    // Where each chord name sits: the position (sixteenths from bar 1) of the note or rest it comes before.
+    const at = []
+    let cursor = 0
+    for (const [el] of xml.matchAll(/<harmony>.*?<\/harmony>|<note>.*?<\/note>|<backup>.*?<\/backup>/g)) {
+      if (el.startsWith('<harmony>')) at.push([el.match(/<root-step>(\w)/)[1], cursor])
+      else if (el.startsWith('<note>') && !el.includes('<chord/>')) cursor += Number(el.match(/<duration>(\d+)/)[1])
+    }
+    expect(at).toEqual([['C', 0], ['F', 8], ['A', 20], ['G', 32], ['D', 36]])
+    expect(xml).not.toContain('<offset>')
+    // The whole note is now two tied half notes; the held G4 is still one note, tied through.
+    const bar1 = xml.match(/<measure number="1">(.*?)<\/measure>/)[1]
+    expect([...bar1.matchAll(/<type>(\w+)<\/type>/g)].map((m) => m[1])).toEqual(['half', 'half'])
+    expect(bar1.match(/<tie type="start"\/>/g)).toHaveLength(1)
+    const notation = await load(scoreXml([{ id: 'P1', name: 'Guitar', xml }]))
+    // Struck twice (C4, G4): the splits are ties, not new notes.
+    expect(buildTimeline(notation.score, { trackIndex: 0 }).entries).toHaveLength(2)
+    const names = notation.score.tracks[0].staves[0].bars.flatMap((bar) => bar.voices[0].beats.map((b) => b.chord?.name ?? null)).filter(Boolean)
+    expect(names).toEqual(['C', 'F', 'A', 'G', 'D'])
+  })
+
+  it('writes the same bars as before when every chord change starts a note', () => {
+    const events = [
+      { start: 0, end: 8, midi: 60 },
+      { start: 8, end: 16, midi: 67 },
+    ]
+    const harmonies = [
+      { slot: 0, xml: '<harmony><root><root-step>C</root-step></root><kind>major</kind></harmony>' },
+      { slot: 8, xml: '<harmony><root><root-step>G</root-step></root><kind>major</kind></harmony>' },
+    ]
+    const xml = partXml(events, { id: 'P1', beatsPerBar: 4, measures: 1, harmonies })
+    expect(xml).not.toContain('<tie ')
+    expect([...xml.matchAll(/<type>(\w+)<\/type>/g)].map((m) => m[1])).toEqual(['half', 'half'])
+  })
 })

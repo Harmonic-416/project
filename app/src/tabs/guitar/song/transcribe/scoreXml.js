@@ -75,31 +75,50 @@ function noteXml(note, { chord, chunk, voice, stem, tieStart, tieStop, fifths, l
 const restXml = (chunk, voice) =>
   `<note><rest/><duration>${chunk.divisions}</duration><voice>${voice}</voice><type>${chunk.type}</type>${'<dot/>'.repeat(chunk.dots)}</note>`
 
-/** One voice's notes and rests from sixteenth `from` to `to` (one bar). `marks(slot)` gives what goes before a group starting there. */
-function voiceXml(groups, from, to, { voice, stem, marks, fifths }) {
+/**
+ * One voice's notes and rests from sixteenth `from` to `to` (one bar).
+ * `marks(slot)` gives what goes before a note or rest starting there.
+ * `cuts`: slots (sorted) where a held note or rest is split (tied, for a
+ * note) so that a mark lands on its own beat. A chord change under a held
+ * note is drawn where it happens, by every reader: OSMD (2.1) reads no
+ * <offset> in a <harmony> and draws it at the note it comes before.
+ */
+function voiceXml(groups, from, to, { voice, stem, marks, cuts = [], fifths }) {
   let xml = ''
   let cursor = from
-  const rest = (length) => {
-    for (const chunk of decomposeDuration(length)) xml += restXml(chunk, voice)
+  // [from, to) split at the cuts inside it.
+  const spans = (a, b) => {
+    const points = [a, ...cuts.filter((s) => s > a && s < b), b]
+    return points.slice(1).map((end, i) => [points[i], end])
+  }
+  const rest = (a, b) => {
+    for (const [s, e] of spans(a, b)) {
+      xml += marks(s)
+      for (const chunk of decomposeDuration(e - s)) xml += restXml(chunk, voice)
+    }
   }
   for (const group of groups) {
     if (group.end <= from || group.start >= to) continue
     const start = Math.max(group.start, from)
     const end = Math.min(group.end, to)
-    if (start > cursor) rest(start - cursor)
-    if (group.start >= from) xml += marks(group.start)
-    const chunks = decomposeDuration(end - start)
-    chunks.forEach((chunk, i) => {
-      const tieStop = i > 0 || group.start < from
-      const tieStart = i < chunks.length - 1 || group.end > to
-      group.notes.forEach((note, k) => {
-        const lyric = i === 0 && k === 0 && group.start >= from ? (group.notes.find((n) => n.lyric)?.lyric ?? null) : null
-        xml += noteXml(note, { chord: k > 0, chunk, voice, stem, tieStart, tieStop, fifths, lyric })
+    if (start > cursor) rest(cursor, start)
+    const pieces = spans(start, end)
+    pieces.forEach(([s, e], p) => {
+      xml += marks(s)
+      const chunks = decomposeDuration(e - s)
+      chunks.forEach((chunk, i) => {
+        const first = p === 0 && i === 0
+        const tieStop = !first || group.start < from
+        const tieStart = p < pieces.length - 1 || i < chunks.length - 1 || group.end > to
+        group.notes.forEach((note, k) => {
+          const lyric = first && k === 0 && group.start >= from ? (group.notes.find((n) => n.lyric)?.lyric ?? null) : null
+          xml += noteXml(note, { chord: k > 0, chunk, voice, stem, tieStart, tieStop, fifths, lyric })
+        })
       })
     })
     cursor = end
   }
-  if (cursor < to) rest(to - cursor)
+  if (cursor < to) rest(cursor, to)
   return xml
 }
 
@@ -107,7 +126,8 @@ function voiceXml(groups, from, to, { voice, stem, marks, fifths }) {
  * A <part> (id `id`) of `measures` bars of `beatsPerBar` quarter notes.
  * `tab`: write the six-string tuning (and `capo`) — the events then carry
  * strings and frets. `harmonies`: [{ slot, xml }] chord names, put before
- * the accompaniment's note at (or after) each slot. `tempo` (BPM) is
+ * the accompaniment's note or rest at each slot; a note or rest held over
+ * a slot is split there (a note tied), so the name is drawn on its beat. `tempo` (BPM) is
  * written in bar 1. `clef` (MusicXML) and `fifths` (the key signature) are
  * the guitar's treble-8 clef and C major unless given.
  */
@@ -118,7 +138,8 @@ export function partXml(events, { id, beatsPerBar, measures, tab = false, capo =
   const groups = new Map(voices.map((v) => [v, voiceGroups(events.filter((e) => (e.voice ?? 1) === v))]))
   const markVoice = voices.at(-1)
   const pending = [...harmonies].sort((a, b) => a.slot - b.slot)
-  // Chord names go on the voice that plays the chords, before the first group at or after their slot.
+  const cuts = [...new Set(pending.map((h) => h.slot))]
+  // Chord names go on the voice that plays the chords, before the note or rest at their slot.
   const marksFor = (voice) => (slot) => {
     if (voice !== markVoice) return ''
     let xml = ''
@@ -143,7 +164,7 @@ export function partXml(events, { id, beatsPerBar, measures, tab = false, capo =
     voices.forEach((voice, i) => {
       if (i > 0) body += `<backup><duration>${perBar}</duration></backup>`
       const stem = voices.length > 1 ? (voice === 1 ? 'up' : 'down') : null
-      body += voiceXml(groups.get(voice), from, to, { voice, stem, marks: marksFor(voice), fifths })
+      body += voiceXml(groups.get(voice), from, to, { voice, stem, marks: marksFor(voice), cuts: voice === markVoice ? cuts : [], fifths })
     })
     bars.push(`<measure number="${m + 1}">${body}</measure>`)
   }

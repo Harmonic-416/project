@@ -9,12 +9,14 @@ import { fromBeats, scoreOrigin } from './baseline.js'
  * from truth.json. It scores the back end alone — the ceiling a perfect
  * front end would reach with today's arranger — and is the yardstick for
  * back-end strategies. Synthetic songs only (real ones have no truth).
+ * ORACLE_ARRANGE_OPTS='{"chordGrid":"beat"}' adds options to arrangeSong
+ * (an ablation: the truth's chords on every beat instead of by the half-bar).
  */
 
 export const name = 'oracle'
 
 export async function setup() {
-  return {}
+  return { options: process.env.ORACLE_ARRANGE_OPTS ? JSON.parse(process.env.ORACLE_ARRANGE_OPTS) : {} }
 }
 
 const APP = { maj: 'major', min: 'minor', 7: '7', maj7: 'maj7', m7: 'm7', sus2: 'sus2', sus4: 'sus4', dim: 'dim', dim7: 'dim', hdim7: 'dim', aug: 'aug', 5: '5' }
@@ -43,7 +45,7 @@ export async function run(ctx, { title, voicings, truthPath }) {
   const outputs = {}
   for (const voicing of voicings) {
     const t = Date.now()
-    const result = arrangeSong(analysis, { voicing, title })
+    const result = arrangeSong(analysis, { voicing, title, ...ctx.options })
     stages[`arrange:${voicing}`] = Date.now() - t
     outputs[voicing] = { musicXml: result.musicXml, melodyPart: result.melodyPart, transpose: result.shift, toSeconds, key: { tonic: result.key.tonic, minor: result.key.minor } }
   }

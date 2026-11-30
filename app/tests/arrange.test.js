@@ -449,3 +449,23 @@ describe('moveKey', () => {
     expect(moveKey({ tonic: 9, minor: true, fifths: 0, name: 'A minor' }, -2)).toEqual({ tonic: 7, minor: true, fifths: -2, name: 'G minor' })
   })
 })
+
+describe('chords given without profiles (a chord sheet)', () => {
+  // Twinkle with a change off the half bar: F on beat 1 of bar 3, G on its beat 2 (a sheet's "F G@1").
+  const song = () => {
+    const s = twinkle()
+    s.chords = s.chords.slice()
+    s.chords[9] = G
+    return s
+  }
+  const harmonies = (xml) => [...xml.matchAll(/<harmony>.*?<root-step>(\w)<\/root-step>/g)].map((m) => m[1])
+
+  it('holds them by the half-bar by default, and takes them on any beat with chordGrid "beat"', () => {
+    const half = arrangeSong(song(), { voicing: 'solo_ttbb' })
+    const beat = arrangeSong(song(), { voicing: 'solo_ttbb', chordGrid: 'beat' })
+    expect(arrangeSong(song(), { voicing: 'solo_ttbb', chordGrid: 'half' }).musicXml).toBe(half.musicXml)
+    // The half-bar [F, G] keeps F; the beat grid writes the G a beat after it.
+    expect(harmonies(half.musicXml).join('')).toBe('CFCFCGC')
+    expect(harmonies(beat.musicXml).join('')).toBe('CFGCFCGC')
+  })
+})

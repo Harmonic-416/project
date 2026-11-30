@@ -679,5 +679,6 @@ export function lookupAlign(analysis, sheet, options = {}) {
   const words = wordsOk ? wordsFrom(sung, sheet, tune, alignment) : null
   if (words?.length) info.words = 'lookup'
   info.ms = Date.now() - t0
-  return { chords, words, info, audioChords: beats.audio }
+  // sheet: which beats keep a sheet chord (the others carry the audio's, off the sheet).
+  return { chords, words, info, audioChords: beats.audio, sheet: chords ? track.map(Boolean) : null }
 }
