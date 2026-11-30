@@ -84,12 +84,23 @@ function playbackClock() {
 }
 
 // Point HARMONIC_TEST_STATUS at local `supabase status -o json` output from a disposable stack.
-it.skipIf(!process.env.HARMONIC_TEST_STATUS)('shares, contributes, and rehearses with one vocalist and two guitarists', async () => {
+it.skipIf(!process.env.HARMONIC_TEST_STATUS && !process.env.HARMONIC_REQUIRE_REHEARSAL_TEST)('shares, contributes, and rehearses with one vocalist and two guitarists', async () => {
   const config = readConfig()
   URL.createObjectURL = vi.fn(() => 'blob:guide-recording')
   URL.revokeObjectURL = vi.fn()
   expect(new URL(config.API_URL).hostname).toMatch(/^(localhost|127\.0\.0\.1)$/)
+  let failRequest
   const make = (key) => createClient(config.API_URL, key, {
+    global: {
+      fetch: (url, options) => {
+        if (failRequest && String(url).includes(failRequest) && options?.method === 'POST') {
+          return Promise.resolve(new Response(JSON.stringify({ message: 'Simulated connection failure' }), {
+            status: 400, headers: { 'Content-Type': 'application/json' },
+          }))
+        }
+        return fetch(url, options)
+      },
+    },
     auth: { persistSession: false, autoRefreshToken: false, storageKey: 'rehearsal-' + randomUUID() },
   })
   const admin = make(config.SERVICE_ROLE_KEY || config.SECRET_KEY)
@@ -175,8 +186,24 @@ it.skipIf(!process.env.HARMONIC_TEST_STATUS)('shares, contributes, and rehearses
   expect(await must(vocal.client.rpc('list_song_rehearsal_tracks', { rehearsal: version.id }))).toEqual([])
   fireEvent.click(screen.getByRole('button', { name: 'Record with guide' }))
   await screen.findByLabelText('Preview your recording')
+  failRequest = '/storage/v1/object/recordings/'
+  fireEvent.click(screen.getByRole('button', { name: 'Contribute take' }))
+  await screen.findByText(/Uploading recording failed/)
+  expect(screen.getByLabelText('Preview your recording')).toBeTruthy()
+  const [pendingTake] = await must(vocal.client.from('shared_attempt').select('id,recording_path').eq('rehearsal_guide', 'ode-to-joy:100:v1'))
+  expect(pendingTake.recording_path).toBeNull()
+
+  failRequest = '/rpc/add_song_rehearsal_take'
+  fireEvent.click(screen.getByRole('button', { name: 'Contribute take' }))
+  await screen.findByText(/Contributing take failed/)
+  expect(screen.getByLabelText('Preview your recording')).toBeTruthy()
+  const uploaded = await must(vocal.client.from('shared_attempt').select('id,recording_path').eq('rehearsal_guide', 'ode-to-joy:100:v1'))
+  expect(uploaded).toEqual([{ id: pendingTake.id, recording_path: expect.any(String) }])
+
+  failRequest = '/storage/v1/object/recordings/'
   fireEvent.click(screen.getByRole('button', { name: 'Contribute take' }))
   await screen.findByText('Lead vocals · Vocalist')
+  failRequest = undefined
   const [guideTake] = await must(vocal.client.from('shared_attempt').select('recording_path,timing').eq('rehearsal_guide', 'ode-to-joy:100:v1'))
   expect(guideTake.timing).toEqual([[2.5, 0], [21.7, 19.2]])
   const { signedUrl } = await must(vocal.client.storage.from('recordings').createSignedUrl(guideTake.recording_path, 30))
@@ -279,6 +306,13 @@ it.skipIf(!process.env.HARMONIC_TEST_STATUS)('shares, contributes, and rehearses
   // Both views stay mounted. Changing the recording with the same part label
   // must also invalidate the listener's already-loaded playback transport.
   fireEvent.change(secondPage.getByRole('combobox', { name: 'Your saved take' }), { target: { value: replacement.id } })
+  failRequest = '/rpc/add_song_rehearsal_take'
+  fireEvent.click(secondPage.getByRole('button', { name: 'Contribute take' }))
+  await secondPage.findByText(/Contributing take failed/)
+  const stillPlaying = await must(guitar.client.rpc('list_song_rehearsal_tracks', { rehearsal: version.id }))
+  expect(stillPlaying.find((track) => track.user_id === second.user.id).attempt_id).toBe(secondTake.id)
+  expect(guitarPage.getByRole('slider').disabled).toBe(false)
+  failRequest = undefined
   fireEvent.click(secondPage.getByRole('button', { name: 'Contribute take' }))
   await waitFor(() => expect(guitarPage.getByRole('slider').disabled).toBe(true), { timeout: 5000 })
   fireEvent.click(guitarPage.getByRole('button', { name: 'Play mix' }))

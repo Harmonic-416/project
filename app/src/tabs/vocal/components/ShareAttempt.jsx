@@ -73,6 +73,8 @@ function ShareAttempt({
   const audioOp = useRef(null) // the attach / delete in flight
   const [saved, setSaved] = useState(null) // the saved attempt row
   const [saveFailed, setSaveFailed] = useState(false)
+  const [saveRetry, setSaveRetry] = useState(0)
+  const [recordingFailed, setRecordingFailed] = useState(false)
   const [state, setState] = useState('idle') // idle | sharing | shared | error
   const [link, setLink] = useState(null)
   const [message, setMessage] = useState(null)
@@ -117,6 +119,7 @@ function ShareAttempt({
       if ((!live && !alwaysKeep) || !row || !recording || audioOp.current) return
       const isKept = Boolean(row.recording_path)
       if (wantKept === isKept) return
+      setRecordingFailed(false)
       setAudioBusy(true)
       setMessage(null)
       const op = wantKept
@@ -139,7 +142,8 @@ function ShareAttempt({
           )
           setState('error')
           // A guitar run still wants its recording: Retry, or the next share tries again.
-          if (!alwaysKeep) setIncludeRecording(isKept)
+          if (wantKept) setRecordingFailed(true)
+          else if (!alwaysKeep) setIncludeRecording(isKept)
         },
       ).finally(() => {
         audioOp.current = null
@@ -180,7 +184,7 @@ function ShareAttempt({
     }
     // `includeRecording` / `keepRecording` only matter on the first run, which creates the save.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signedIn, identifiable, supabase, details])
+  }, [signedIn, identifiable, supabase, details, saveRetry])
 
   // A result that changed after the save (the note-by-note re-check): correct the saved row.
   const savedId = saved?.id ?? null
@@ -264,14 +268,14 @@ function ShareAttempt({
 
   const status = !saved
     ? saveFailed
-      ? null
+      ? 'Could not save your attempt.'
       : 'Saving…'
-    : alwaysKeep && recording
+    : recording && (alwaysKeep || session) && includeRecording
       ? saved.recording_path
         ? 'Saved with your recording.'
-        : 'Saved. Uploading your recording…'
+        : audioBusy ? 'Attempt saved. Uploading recording…' : 'Attempt saved. Recording pending.'
       : 'Saved to your Home page.'
-  const uploadFailed = alwaysKeep && recording && saved && !saved.recording_path && !audioBusy && state === 'error'
+  const uploadFailed = recordingFailed && includeRecording && saved && !saved.recording_path && !audioBusy
 
   return (
     <div className="share-attempt">
@@ -314,6 +318,15 @@ function ShareAttempt({
         <span className="share-attempt__hint">Without the recording, whoever you share it with sees your marks but can’t hear you.</span>
       )}
       {message && <span className={state === 'error' ? 'share-attempt__error' : 'share-attempt__hint'}>{message}</span>}
+      {saveFailed && (
+        <button type="button" className="share-attempt__button share-attempt__button--quiet" onClick={() => {
+          savingRef.current = null
+          setSaveFailed(false)
+          setSaveRetry((value) => value + 1)
+        }}>
+          Retry saving attempt
+        </button>
+      )}
       {uploadFailed && (
         <button type="button" className="share-attempt__button share-attempt__button--quiet" onClick={() => keepRecording(true, saved)}>
           Retry upload

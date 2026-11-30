@@ -1,6 +1,7 @@
+import { microphoneError } from '../../audio/capture/microphoneError.js'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, AudioLines, Mic, RefreshCw } from 'lucide-react'
-import { getSharedAttempt, getSharedRecordingUrl, saveAttempt } from '@backend/attempts'
+import { attachRecording, getSharedAttempt, getSharedRecordingUrl, saveAttempt } from '@backend/attempts'
 import SongLibrary from '../vocal/components/SongLibrary.jsx'
 import '../vocal/components/ShareAttempt.css'
 import { readRehearsalLink, rehearsalRequest } from './songRehearsal.js'
@@ -122,6 +123,7 @@ function RehearsalDetail({ supabase, userId, instrument, row, songs, mixRevision
   const initializedForm = useRef(false)
   const capture = useRef(null)
   const uploadedTake = useRef(null)
+  const [saveStage, setSaveStage] = useState(null)
   const preview = fresh?.preview
   const sourceInMix = data?.tracks.some((track) => track.attempt_id === row.source_attempt_id && track.recording_path)
 
@@ -190,7 +192,7 @@ function RehearsalDetail({ supabase, userId, instrument, row, songs, mixRevision
       const result = await recordRehearsalGuide(controller.signal, () => setCaptureState('recording'), { duration, loadGuide, onScoreTime })
       if (!controller.signal.aborted) setFresh({ ...result, preview: URL.createObjectURL(result.blob) })
     } catch (err) {
-      if (!controller.signal.aborted) setError(err.message)
+      if (!controller.signal.aborted) setError(microphoneError(err))
     } finally {
       if (capture.current === controller) {
         capture.current = null
@@ -234,8 +236,10 @@ function RehearsalDetail({ supabase, userId, instrument, row, songs, mixRevision
     setBusy(true)
     setError(null)
     setMessage(null)
+    let stage = 'Saving attempt'
     try {
       if (fresh && !uploadedTake.current) {
+        setSaveStage(stage)
         if (duration === 0) {
           await rehearsalRequest(supabase, 'use_received_recording_as_guide', {
             rehearsal: row.id, duration: fresh.timing.at(-1)[1],
@@ -254,19 +258,27 @@ function RehearsalDetail({ supabase, userId, instrument, row, songs, mixRevision
           mode: row.source_mode ?? (useClickGuide && instrument === 'guitar' ? 'trouble' : null),
           fullRun: true,
           timing: fresh.timing,
-        }, fresh.blob)
-        uploadedTake.current = saved.id
+        })
+        uploadedTake.current = saved
       }
+      if (fresh && !uploadedTake.current.recording_path) {
+        stage = 'Uploading recording'
+        setSaveStage(stage)
+        uploadedTake.current = await attachRecording(supabase, uploadedTake.current, fresh.blob)
+      }
+      stage = 'Contributing take'
+      setSaveStage(stage)
       await rehearsalRequest(supabase, 'add_song_rehearsal_take', {
-        rehearsal: row.id, attempt: fresh ? uploadedTake.current : attempt, label: label.trim(),
+        rehearsal: row.id, attempt: fresh ? uploadedTake.current.id : attempt, label: label.trim(),
       })
       discard()
       refresh()
       onChanged()
       setMessage('Take contributed.')
     } catch (err) {
-      setError(err.message)
+      setError(stage + ' failed: ' + err.message + '. Select Contribute take to retry.')
     } finally {
+      setSaveStage(null)
       setBusy(false)
     }
   }
@@ -290,6 +302,7 @@ function RehearsalDetail({ supabase, userId, instrument, row, songs, mixRevision
       </header>
       <RehearsalScore supabase={supabase} row={row} instrument={instrument} songs={songs} scoreTime={scoreTime} />
       {error && <p role="alert">{error}</p>}
+      {saveStage && <p role="status">{saveStage}…</p>}
       {message && <p role="status">{message}</p>}
       {!data && !error && <p>Loading rehearsal…</p>}
       {data && (

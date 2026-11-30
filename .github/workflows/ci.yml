@@ -44,12 +44,42 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  rehearsal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.1.0
+      - run: npm ci
+        working-directory: app
+      - name: Start disposable Supabase stack
+        run: |
+          stack="$RUNNER_TEMP/harmonic-rehearsal"
+          mkdir -p "$stack/supabase"
+          cp -R supabase/migrations "$stack/supabase/"
+          printf 'project_id = "harmonic-rehearsal"\n[db]\nmajor_version = 17\n[studio]\nenabled = false\n[local_smtp]\nenabled = false\n[analytics]\nenabled = false\n[edge_runtime]\nenabled = false\n' > "$stack/supabase/config.toml"
+          supabase start --workdir "$stack" --exclude imgproxy,logflare,vector,supavisor,postgres-meta > "$stack/start.log" || { tail -n 30 "$stack/start.log"; exit 1; }
+          supabase status --workdir "$stack" -o json > "$stack/status.json"
+          test -s "$stack/status.json"
+          echo "HARMONIC_TEST_STATUS=$stack/status.json" >> "$GITHUB_ENV"
+      - name: Verify shared rehearsal with signed-in users
+        working-directory: app
+        env:
+          HARMONIC_REQUIRE_REHEARSAL_TEST: '1'
+        run: npm test -- tests/songRehearsal.local.test.jsx
+
   # CD: apply supabase/migrations/ to the live project on merge to main.
   # Requires repo secrets: SUPABASE_ACCESS_TOKEN (dashboard → account →
   # access tokens) and SUPABASE_DB_PASSWORD (project database password).
   migrate:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: [backend, app]
+    needs: [backend, app, rehearsal]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

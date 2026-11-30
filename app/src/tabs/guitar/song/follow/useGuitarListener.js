@@ -1,3 +1,4 @@
+import { microphoneError } from '../../../../audio/capture/microphoneError.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createCapture } from '../../../../audio/capture/createCapture.js'
 import { createPitchTracker, midiToNoteName } from '../../../vocal/audio/pitchDetector.js'
@@ -156,7 +157,7 @@ export function useGuitarListener({ onWindow, record = false } = {}) {
     } catch (err) {
       if (session !== sessionRef.current) return false
       console.error(err)
-      setError(err.name === 'NotAllowedError' ? 'Microphone permission was denied.' : err.message || 'Microphone unavailable.')
+      setError(microphoneError(err))
       setStatus('error')
       return false
     }
