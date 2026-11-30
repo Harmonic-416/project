@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import { arrangeAudio } from '../../app/src/tabs/vocal/arrange/pipeline.js'
 import { MAX_SECONDS, decodeFile, downloadAudio, toModelRate, videoInfo } from './audio.js'
+import { arrangerConfig, describeConfig } from './config.js'
 import { loadModels } from './models.js'
 import { lyricsFor } from './songLyrics.js'
 
@@ -17,7 +18,9 @@ import { lyricsFor } from './songLyrics.js'
  *
  * Environment: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (the worker writes
  * what users may not), and optionally WORKER_NAME, CACHE_DIR, YT_DLP,
- * FFMPEG, POLL_SECONDS.
+ * FFMPEG, POLL_SECONDS, and the arranger's switches (config.js:
+ * ARRANGER_FRONT, ARRANGER_TEXTURE, ARRANGER_SOLO, ARRANGER_PITCH; all off
+ * when unset).
  */
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env
@@ -29,6 +32,7 @@ const WORKER = process.env.WORKER_NAME || hostname()
 const POLL = Number(process.env.POLL_SECONDS || 5) * 1000
 const CACHE_DIR = process.env.CACHE_DIR || join(process.env.HOME, '.cache/harmonic-arranger')
 const FETCH_SHARE = 0.08 // of the progress bar, for getting the audio
+const CONFIG = arrangerConfig()
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
 const log = (...args) => console.log(new Date().toISOString(), ...args)
@@ -72,7 +76,7 @@ async function arrange(job, models) {
     await update(job.id, { title: info.title })
 
     report({ label: 'Getting the audio', value: FETCH_SHARE / 2 })
-    const lyrics = lyricsFor(info, { cacheDir: CACHE_DIR, log: (...args) => log(`[${job.id}]`, ...args) })
+    const lyrics = lyricsFor(info, { cacheDir: CACHE_DIR, solo: CONFIG.solo, log: (...args) => log(`[${job.id}]`, ...args) })
     let file
     try {
       file = await downloadAudio(job.youtube_id, work)
@@ -90,7 +94,10 @@ async function arrange(job, models) {
       melodyPart: job.melody_part,
       keepKey: job.keep_key,
       title: info.title,
+      frontEnd: CONFIG.frontEnd,
+      texture: CONFIG.texture,
       lyrics: lyrics.hear,
+      solo: lyrics.solo,
       onProgress: ({ label, value }) => report({ label, value: FETCH_SHARE + (1 - FETCH_SHARE) * value }),
     })
 
@@ -112,9 +119,13 @@ async function arrange(job, models) {
         bpm: Math.round(result.bpm),
         measures: result.measures,
         lyrics: result.lyrics ? lyrics.source() : null,
+        // Which pipeline wrote it (absent from jobs done before these switches).
+        frontEnd: result.frontEnd,
+        backing: CONFIG.texture ? 'texture' : 'block',
+        ...(result.solo ? { solo: result.solo.path, soloReason: result.solo.reason } : {}),
       },
     })
-    log(`[${job.id}] done: ${info.title} → ${path}`)
+    log(`[${job.id}] done: ${info.title} → ${path} (${result.frontEnd} front end${result.solo ? `, solo ${result.solo.path}${result.solo.reason ? `: ${result.solo.reason}` : ''}` : ''})`)
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
@@ -128,7 +139,9 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   })
 }
 
-const models = await loadModels({ cacheDir: CACHE_DIR })
+for (const warning of CONFIG.warnings) log(warning)
+log(`arranger: ${describeConfig(CONFIG)}`)
+const models = await loadModels({ cacheDir: CACHE_DIR, pitch: CONFIG.frontEnd === 'separation', aligner: CONFIG.solo === 'lyrics' })
 // Jobs this worker was running when it last stopped go back in the queue.
 {
   const { data } = await supabase.from('arrangement_job').update({ status: 'queued', stage: null, progress: 0 }).eq('status', 'running').eq('worker', WORKER).select('id')
