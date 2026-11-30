@@ -34,6 +34,8 @@ import { readSheet } from '../lookup/sheet.js'
  * arrange.js> runs another back end (e.g. Strategy B's texture engine);
  * LOOKUP_ARRANGE_OPTS='{"texture":true}' adds options to its arrangeSong;
  * LOOKUP_PASS2=1 also times the chords by the placed words (align.js step 4).
+ * LOOKUP_CHORDS=audio keeps the audio's chords (the words alone from the
+ * lookup): with ARRANGER_SOLO=lyrics, the production pipeline's analogue.
  */
 
 export const name = 'lookup'
@@ -104,6 +106,8 @@ export async function run(ctx, { title, voicings, analysisFile }) {
   const data = existsSync(dataFile) ? JSON.parse(readFileSync(dataFile, 'utf8')) : null
   const sheet = data && (data.found?.lyrics !== false || data.found?.chords !== false) ? readSheet(data) : null
   const aligned = lookupAlign(analysis, sheet, { pass2: process.env.LOOKUP_PASS2 === '1' })
+  // LOOKUP_CHORDS=audio: the sheet's words only, the chords heard from the audio (production has no chord-sheet source).
+  if (process.env.LOOKUP_CHORDS === 'audio') aligned.chords = null
   stages.align = Date.now() - t
   const info = { ...aligned.info, data: data ? basename(dataFile) : null, backend: ctx.backend }
   if (data && !sheet) info.reasons = ['the lookup found neither lyrics nor chords']
