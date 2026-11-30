@@ -44,7 +44,7 @@ export const notes = [
   '',
   '- **Lyric placement** is measured on amazing_grace and ode_to_joy only: the only synthetic songs whose source score has words (twinkle\'s, the generated melodies\' and because\'s have none). The audio path scores 0 here by construction: the bench runs no Whisper (words: null in the saved analyses), and the synthetic voice sings vowels, so even Whisper would hear no words. That is not a measurement of the audio path on real songs.',
   '- The synthetic songs repeat one verse, so "first pass" is the fair lyric number: a lookup that sings verse 2\'s words on the second pass is right about the song and wrong about the bench\'s truth. ode_to_joy scores 0 because the lookup found Schiller\'s German words; the score sings the English hymn.',
-  '- Chords are timed from the beats alone (pass 1); LOOKUP_PASS2=1 also times them by the placed words (worse here; see docs/lookup-vs-audio.md). The adapter notes table lists which songs fell back to the audio\'s chords / no words and why.',
+  '- Chords are timed from the beats alone (pass 1); LOOKUP_PASS2=1 also times them by the placed words (worse on this bench). The adapter notes table lists which songs fell back to the audio\'s chords / no words and why.',
 ].join('\n')
 
 const HERE = new URL('../', import.meta.url).pathname
@@ -69,6 +69,31 @@ export function sheetChords(aligned, bars, chordGrid) {
   return aligned.chords.map((c, b) => (aligned.sheet[b] ? c : held[b]))
 }
 
+const SOLO = { runtime: null }
+
+/** The lyrics-first solo for song `id` from the cached singer, or null. */
+async function lyricsSolo(id, analysis, data, aligned) {
+  const dir = process.env.SOLO_CACHE
+  if (!dir || !existsSync(join(dir, id, 'vocals.wav')) || !existsSync(join(dir, id, 'f0.vocals.json'))) return null
+  const { execFileSync } = await import('node:child_process')
+  const { lyricsFirstSolo } = await import('../../lyricsFirst.js')
+  const { beatClock } = await import('../../../../app/src/tabs/guitar/song/transcribe/beatWarp.js')
+  SOLO.runtime ??= await import('onnxruntime-node')
+  const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', join(dir, id, 'vocals.wav'), '-f', 'f32le', '-ac', '1', '-ar', '16000', '-'], { maxBuffer: 2 ** 31 })
+  const vocals = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength - (raw.byteLength % 4)))
+  const f0 = JSON.parse(readFileSync(join(dir, id, 'f0.vocals.json'), 'utf8'))
+  return lyricsFirstSolo(vocals, f0, {
+    synced: data.lyrics.synced ?? null,
+    lrcDuration: data.lyrics.lrclib?.duration ?? null,
+    sung: aligned.sung,
+    dpWords: aligned.wordsOk ? aligned.words : null,
+    period: beatClock(analysis.bars.beats).period,
+    runtime: SOLO.runtime,
+    cacheDir: process.env.CACHE_DIR || join(process.env.HOME, '.cache/harmonic-arranger'),
+    emissionsFile: join(dir, id, 'mms.logp.bin'),
+  })
+}
+
 export async function run(ctx, { title, voicings, analysisFile }) {
   if (!analysisFile || !existsSync(analysisFile)) throw new Error(`the lookup adapter needs a saved analysis (--analysis-from): ${analysisFile}`)
   const stages = {}
@@ -91,13 +116,27 @@ export async function run(ctx, { title, voicings, analysisFile }) {
   // Words that fall back keep the analysis' own (Whisper's, on a front end that ran the words stage; null in the bench's saved analyses).
   fed.words = aligned.words ?? analysis.words ?? null
   if (!aligned.words && analysis.words?.length) info.words = 'audio'
-  const tune = readTune(analysis)
+  let soloOpts = {}
+  // ARRANGER_SOLO=lyrics: the solo built from the lyrics (worker/arranger/lyricsFirst.js) on the cached singer (SOLO_CACHE/<id>/vocals.wav, f0.vocals.json).
+  if (process.env.ARRANGER_SOLO === 'lyrics' && data?.lyrics) {
+    t = Date.now()
+    const solo = await lyricsSolo(id, analysis, data, aligned)
+    stages.solo = Date.now() - t
+    if (solo) {
+      fed.notes = solo.notes
+      fed.words = solo.words
+      info.solo = solo.info
+      info.words = 'lyrics-first'
+      soloOpts = { tidyTune: false }
+    } else info.solo = { fallback: 'no windows or no cached singer' }
+  }
+  const tune = readTune({ ...analysis, notes: fed.notes })
   const toTime = fromBeats(analysis.bars.beats)
   const toSeconds = (q) => toTime(tune.origin + q)
   const outputs = {}
   for (const voicing of voicings) {
     t = Date.now()
-    const result = ctx.arrangeSong(fed, { voicing, title, ...grid, ...ctx.options })
+    const result = ctx.arrangeSong(fed, { voicing, title, ...grid, ...soloOpts, ...ctx.options })
     stages[`arrange:${voicing}`] = Date.now() - t
     outputs[voicing] = { musicXml: result.musicXml, melodyPart: result.melodyPart, transpose: result.shift, toSeconds, key: { tonic: result.key.tonic, minor: result.key.minor } }
   }
@@ -110,6 +149,6 @@ export async function run(ctx, { title, voicings, analysisFile }) {
     stages,
     outputs,
     info,
-    diagnostics: { melody: leadLine(analysis.notes).map((n) => ({ start: n.start, end: n.end, midi: n.midi })), chords: chordSegs, beats },
+    diagnostics: { melody: leadLine(fed.notes).map((n) => ({ start: n.start, end: n.end, midi: n.midi })), chords: chordSegs, beats },
   }
 }

@@ -51,7 +51,7 @@ export async function hearWords(vocals, { cacheDir } = {}) {
 }
 
 /**
- * The song's published lyrics: { text, synced } (synced: [{ time, line }]
+ * The song's published lyrics: { text, synced, duration } (synced: [{ time, line }]
  * or null) from LRCLIB, or null. `artist` and `track` are the video's
  * (yt-dlp's `artist`/`track` for music, else guessed from its title);
  * `duration` (seconds) picks the right recording.
@@ -74,7 +74,7 @@ export async function officialLyrics({ artist, track, duration }, { signal } = {
           return m ? [{ time: Number(m[1]) * 60 + Number(m[2]), line: m[3] }] : []
         })
       : null
-    return { text: best.plainLyrics, synced }
+    return { text: best.plainLyrics, synced, duration: best.duration }
   } catch (err) {
     if (signal?.aborted) throw err
     return null

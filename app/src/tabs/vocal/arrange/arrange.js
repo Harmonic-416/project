@@ -695,7 +695,7 @@ const escapeXml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&
  * (beats.js: { beats, beatsPerBar, firstDownbeat }). Options: `voicing`
  * (a VOICINGS key), `melodyPart` (the part that sings the tune, one of
  * that voicing's `melody`), `keepKey` (move the tune by octaves only),
- * `title`, `chordGrid` ('half', the default: without profiles the chords
+ * `title`, `tidyTune` (false keeps every note given: the lyrics-first solo's), `chordGrid` ('half', the default: without profiles the chords
  * are held by the half-bar, gridChords; 'beat': they are taken as given,
  * changing on any beat they change on — for chords that come timed from a
  * chord sheet. With profiles, 'beat' lets songChords change on any beat
@@ -714,7 +714,7 @@ const escapeXml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&
  * (whether any words were placed), chords (the written chord per beat),
  * form (texture only: { sections, plan }, else null) }, or null when no singing was heard.
  */
-export function arrangeSong({ notes, chords, bars, words = null, profiles = null }, { voicing = 'ttbb', melodyPart = 0, keepKey = false, chordGrid = 'half', title = '', texture = false } = {}) {
+export function arrangeSong({ notes, chords, bars, words = null, profiles = null }, { voicing = 'ttbb', melodyPart = 0, keepKey = false, chordGrid = 'half', tidyTune = true, title = '', texture = false } = {}) {
   const ensemble = VOICINGS[voicing]
   if (!ensemble) throw new Error(`No such voicing: ${voicing}`)
   const tune = ensemble.melody.includes(melodyPart) ? melodyPart : ensemble.melody[0]
@@ -729,7 +729,8 @@ export function arrangeSong({ notes, chords, bars, words = null, profiles = null
   const earliest = toBeats(line[0].start)
   const origin = firstDownbeat + (Math.floor((earliest + 0.5 / SLOTS_PER_BEAT - firstDownbeat) / beatsPerBar) - 1) * beatsPerBar
   const toSlot = (seconds) => Math.round((toBeats(seconds) - origin) * SLOTS_PER_BEAT)
-  const placed = legato(snapToEighths(tidy(placeLine(line, toSlot))))
+  // tidyTune false: the notes were made one to a syllable (the lyrics-first solo), so none is a tracker's stray to fold into its neighbour.
+  const placed = legato(snapToEighths(tidyTune ? tidy(placeLine(line, toSlot)) : placeLine(line, toSlot)))
   // The song's chords for the arrangement, heard again with the tune, in the song's own scale.
   const heard = sungByBeat(line, toBeats, chords.length)
   const track =
