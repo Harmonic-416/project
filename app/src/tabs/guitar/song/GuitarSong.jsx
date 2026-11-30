@@ -36,6 +36,8 @@ import { useTabOverlay } from './follow/useTabOverlay.js'
 import '../../../auth/authTheme.css'
 import './GuitarSong.css'
 import './follow/GuitarFollow.css'
+import { guitarSongScreen } from '../../../usage/usageScreens.js'
+import { useUsageScreen } from '../../../usage/useUsage.js'
 
 /**
  * Guitar songs: pick a built-in or catalog song, or upload Guitar Pro /
@@ -581,6 +583,11 @@ function GuitarSong({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fi
   }
 
   const viewingShared = shared?.phase === 'open' && notation
+  useUsageScreen(guitarSongScreen({
+    shared: Boolean(sharedAttemptId || viewingShared),
+    sessions: Boolean(sessionsView),
+    songOpen: Boolean(notation),
+  }))
 
   // ── Run history ────────────────────────────────────────────────────────
   // The practice session at this song: starts once it's open for a signed-in

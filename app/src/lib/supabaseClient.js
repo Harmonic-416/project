@@ -7,3 +7,6 @@ const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 export const isCloudConfigured = Boolean(url && anonKey && !/PASTE_/.test(anonKey))
 
 export const supabase = isCloudConfigured ? createHarmonicClient(url, anonKey) : null
+
+/** The project address and public key, for the one request made with plain fetch (usage analytics on page hide). */
+export const supabaseConfig = isCloudConfigured ? { url, anonKey } : null

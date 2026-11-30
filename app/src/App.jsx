@@ -10,6 +10,7 @@ import SocialTab from './tabs/social/SocialTab.jsx'
 import { useSession } from './auth/useSession.js'
 import { useLearnProgressSync } from './tabs/guitar/learn/useLearnProgressSync.js'
 import { useMyFilesSync } from './tabs/home/useMyFilesSync.js'
+import { useUsageTracking } from './usage/useUsage.js'
 import { GuitarIcon, HomeIcon, MicIcon, SocialIcon } from './nav/TabIcons.jsx'
 import { readSharedAttemptId, readSharedAttemptInstrument } from './tabs/vocal/share/sharedAttempt.js'
 import { readInviteCode } from '@backend/friends'
@@ -91,6 +92,8 @@ function App() {
   const learnProgressVersion = useLearnProgressSync(auth.user?.id ?? null)
   // Song files opened from a file are kept on the device and, signed in, on the account (useMyFilesSync.js).
   const myFilesVersion = useMyFilesSync(auth.user?.id ?? null)
+  // Time per screen per day while signed in (usage/; the tabs report their screen).
+  useUsageTracking(auth)
   const ActiveComponent = TABS.find((tab) => tab.id === activeTab).Component
 
   const sharedAttemptDone = useCallback(() => {
