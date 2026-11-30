@@ -1,24 +1,41 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { USAGE_SCREENS } from '@backend/usage'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { USAGE_MODALS, USAGE_SCREENS } from '@backend/usage'
 import { USAGE_TIMING, createUsageTracker, usageOptedOut } from '../src/usage/usageTracker.js'
 import { guitarScreen, guitarSongScreen, vocalScreen } from '../src/usage/usageScreens.js'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
 
-function setup({ visible = true, online = true, sendImpl } = {}) {
+// `calls` is what was sent without the session id (most tests are about time
+// and visits); `sessions` is the id each call carried, in the same order.
+function setup({ visible = true, online = true, sendImpl, store } = {}) {
   const calls = []
+  const sessions = []
   const state = { visible, online }
+  let made = 0
   const send = vi.fn((entry, options) => {
-    calls.push({ ...entry, keepalive: options.keepalive })
+    const { session, ...rest } = entry
+    calls.push({ ...rest, keepalive: options.keepalive })
+    sessions.push(session)
     return sendImpl ? sendImpl(entry, options) : Promise.resolve()
   })
   const tracker = createUsageTracker({
     send,
     isVisible: () => state.visible,
     isOnline: () => state.online,
+    newId: () => `00000000-0000-4000-8000-${String(++made).padStart(12, '0')}`,
+    ...(store ? { sessionStore: store } : {}),
   })
-  return { tracker, send, calls, state }
+  return { tracker, send, calls, sessions, state }
+}
+
+const sessionNo = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
+function memoryStore(initial = null) {
+  const store = { value: initial, load: () => store.value, save: (next) => { store.value = next } }
+  return store
 }
 
 // Advance time with someone touching the page every `every` ms.
@@ -30,6 +47,169 @@ function busy(tracker, ms, every = 30 * SECOND) {
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0)
+
+describe('usage tracker: dialogs, playing and sessions', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-30T15:00:00Z'))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('credits time in a dialog to the dialog, not the screen under it', () => {
+    const { tracker, calls } = setup()
+    tracker.setScreen('vocal.song')
+    tracker.start('u1')
+    busy(tracker, 10 * SECOND, 5 * SECOND)
+    tracker.openModal('modal.vocal.settings')
+    busy(tracker, 20 * SECOND, 5 * SECOND)
+    tracker.closeModal('modal.vocal.settings')
+    busy(tracker, 5 * SECOND, 5 * SECOND)
+    tracker.pageHide()
+    expect(calls).toEqual([
+      { screen: 'vocal.song', seconds: 10, visit: true, keepalive: false }, // sent when the dialog opened
+      { screen: 'modal.vocal.settings', seconds: 20, visit: true, keepalive: false }, // sent when it closed
+      { screen: 'vocal.song', seconds: 5, visit: false, keepalive: true }, // back on the screen: not a new visit
+    ])
+  })
+
+  it('counts each opening of a dialog as a visit, and ignores a close that was never opened', () => {
+    const { tracker, calls } = setup()
+    tracker.setScreen('guitar.learn')
+    tracker.start('u1')
+    tracker.closeModal('modal.guitar.chords')
+    for (let i = 0; i < 2; i += 1) {
+      tracker.openModal('modal.guitar.chords')
+      tracker.openModal('modal.guitar.chords') // a second report of the same dialog changes nothing
+      busy(tracker, 4 * SECOND, 2 * SECOND)
+      tracker.closeModal('modal.guitar.chords')
+    }
+    const dialog = calls.filter((c) => c.screen === 'modal.guitar.chords')
+    expect(dialog).toEqual([
+      { screen: 'modal.guitar.chords', seconds: 4, visit: true, keepalive: false },
+      { screen: 'modal.guitar.chords', seconds: 4, visit: true, keepalive: false },
+    ])
+  })
+
+  it('keeps counting hands-free while something is playing, up to half an hour', () => {
+    const { tracker, calls } = setup()
+    tracker.setScreen('vocal.song')
+    tracker.start('u1')
+    const release = tracker.hold()
+    vi.advanceTimersByTime(10 * MINUTE) // singing along, nobody touches the page
+    release()
+    tracker.pageHide()
+    expect(calls.reduce((sum, c) => sum + c.seconds, 0)).toBe(10 * 60)
+
+    calls.length = 0
+    tracker.interaction()
+    tracker.hold() // never released: a song left looping
+    vi.advanceTimersByTime(3 * 60 * MINUTE)
+    tracker.pageHide()
+    const looped = calls.reduce((sum, c) => sum + c.seconds, 0)
+    expect(looped).toBeGreaterThanOrEqual(USAGE_TIMING.holdMs / SECOND - 1)
+    expect(looped).toBeLessThanOrEqual(USAGE_TIMING.holdMs / SECOND)
+  })
+
+  it('goes back to the two-minute rule once the playing stops', () => {
+    const { tracker, calls } = setup()
+    tracker.setScreen('guitar.song')
+    tracker.start('u1')
+    const release = tracker.hold()
+    vi.advanceTimersByTime(5 * MINUTE)
+    release()
+    release() // releasing twice is harmless
+    vi.advanceTimersByTime(60 * MINUTE) // walked away
+    tracker.pageHide()
+    expect(calls.reduce((sum, c) => sum + c.seconds, 0)).toBe(5 * 60 + USAGE_TIMING.idleMs / SECOND)
+  })
+
+  it('sends one session id for a sitting and a new one after half an hour away', () => {
+    const { tracker, calls, sessions } = setup()
+    tracker.setScreen('home')
+    tracker.start('u1')
+    busy(tracker, 3 * MINUTE)
+    tracker.setScreen('guitar.tuner')
+    busy(tracker, 3 * MINUTE)
+    expect(new Set(sessions)).toEqual(new Set([sessionNo(1)]))
+
+    vi.advanceTimersByTime(45 * MINUTE) // away
+    const before = calls.length
+    busy(tracker, 2 * MINUTE)
+    tracker.pageHide()
+    expect(tracker.sessionId).toBe(sessionNo(2))
+    const later = calls.slice(before).map((c, i) => ({ ...c, session: sessions[before + i] }))
+    // What was counted before leaving stays with the first session; coming back is a visit in the second.
+    expect(later.filter((c) => c.session === sessionNo(1)).every((c) => !c.visit)).toBe(true)
+    const second = later.filter((c) => c.session === sessionNo(2))
+    expect(second.every((c) => c.screen === 'guitar.tuner')).toBe(true)
+    expect(second.some((c) => c.visit)).toBe(true)
+    // busy() touches the page every 30 s, so the first 30 s back are not counted yet.
+    expect(second.reduce((sum, c) => sum + c.seconds, 0)).toBe(90)
+  })
+
+  it('a short break does not start a new session', () => {
+    const { tracker, sessions } = setup()
+    tracker.setScreen('home')
+    tracker.start('u1')
+    busy(tracker, 2 * MINUTE)
+    vi.advanceTimersByTime(20 * MINUTE)
+    busy(tracker, 2 * MINUTE)
+    tracker.pageHide()
+    expect(new Set(sessions)).toEqual(new Set([sessionNo(1)]))
+  })
+
+  it('carries on the stored session after a reload, but not another user’s or an old one', () => {
+    const t = Date.now()
+    const recent = { user: 'u1', id: '11111111-1111-4111-8111-111111111111', last: t - 5 * MINUTE }
+
+    const same = setup({ store: memoryStore(recent) })
+    same.tracker.setScreen('home')
+    same.tracker.start('u1')
+    expect(same.tracker.sessionId).toBe(recent.id)
+
+    const otherUser = setup({ store: memoryStore(recent) })
+    otherUser.tracker.start('u2')
+    expect(otherUser.tracker.sessionId).toBe(sessionNo(1))
+
+    const old = setup({ store: memoryStore({ ...recent, last: t - 31 * MINUTE }) })
+    old.tracker.start('u1')
+    expect(old.tracker.sessionId).toBe(sessionNo(1))
+
+    const junk = setup({ store: memoryStore({ user: 'u1', id: 'not-a-uuid', last: t }) })
+    junk.tracker.start('u1')
+    expect(junk.tracker.sessionId).toBe(sessionNo(1))
+  })
+
+  it('stores the session as it goes and survives a store that throws', () => {
+    const store = memoryStore()
+    const { tracker } = setup({ store })
+    tracker.setScreen('home')
+    tracker.start('u1')
+    busy(tracker, 3 * MINUTE)
+    expect(store.value).toMatchObject({ user: 'u1', id: sessionNo(1) })
+    expect(store.value.last).toBeGreaterThan(Date.now() - 2 * MINUTE)
+
+    const broken = { load: () => { throw new Error('blocked') }, save: () => { throw new Error('full') } }
+    const second = setup({ store: broken })
+    second.tracker.setScreen('home')
+    expect(() => {
+      second.tracker.start('u1')
+      busy(second.tracker, 3 * MINUTE)
+      second.tracker.pageHide()
+    }).not.toThrow()
+    expect(second.calls.reduce((sum, c) => sum + c.seconds, 0)).toBe(180)
+  })
+
+  it('does not hand a sitting from one account to the next on the same page', () => {
+    const { tracker } = setup()
+    tracker.setScreen('home')
+    tracker.start('u1')
+    const first = tracker.sessionId
+    tracker.stop()
+    tracker.start('u2')
+    expect(tracker.sessionId).not.toBe(first)
+  })
+})
 
 describe('usage tracker', () => {
   beforeEach(() => {
@@ -240,6 +420,19 @@ describe('usage screens', () => {
     for (const screen of named) expect(USAGE_SCREENS).toContain(screen)
     // and every listed screen is reachable from the app
     expect([...named].sort()).toEqual([...USAGE_SCREENS].sort())
+  })
+
+  it('every dialog the app reports is on the allow-list, and every listed dialog is reported', () => {
+    const root = join(import.meta.dirname, '../src')
+    const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name)
+      return entry.isDirectory() ? walk(path) : /\.(jsx?|tsx?)$/.test(entry.name) ? [path] : []
+    })
+    const reported = new Set()
+    for (const file of walk(root)) {
+      for (const match of readFileSync(file, 'utf8').matchAll(/['"](modal\.[a-z.-]+)['"]/g)) reported.add(match[1])
+    }
+    expect([...reported].sort()).toEqual([...USAGE_MODALS].sort())
   })
 
   it('leaves Guitar → Songs to GuitarSong', () => {

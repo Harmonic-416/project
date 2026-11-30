@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useUsageDialog } from '../../../usage/useUsage.js'
 import { readSavedPassages, writeSavedPassages } from './savedPassages.js'
 
 const sectionKey = ({ first, last }) => `${first}:${last}`
@@ -23,6 +24,8 @@ export default function SongSectionPicker({ api, barCount, section, onChange, di
   const [draft, setDraft] = useState(null)
   const dialog = useRef(null)
   const passageDialog = useRef(null)
+  useUsageDialog(dialog, 'modal.guitar.section')
+  useUsageDialog(passageDialog, 'modal.guitar.passage')
   const picker = useRef(null)
   const firstInput = useRef(null)
   const lastInput = useRef(null)

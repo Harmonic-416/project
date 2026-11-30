@@ -1,5 +1,6 @@
 import { useOnboardingBusy, usePracticeOnboarding } from '../../../ui/onboarding/useOnboarding.js'
 import { useEffect, useRef, useState } from 'react'
+import { useUsageDialog } from '../../../usage/useUsage.js'
 import { guitarNoteTarget } from '../song/follow/guitarCoaching.js'
 import { CLIPPING_HELP } from '../song/follow/inputQuality.js'
 import { STRING_NAMES } from './chords.js'
@@ -22,6 +23,7 @@ export default function ChordStringCheck({ chord, onClose }) {
   useEffect(() => {
     dialog.current.showModal()
   }, [])
+  useUsageDialog(dialog, 'modal.guitar.string-check')
 
   return (
     <dialog ref={dialog} className="chord-library chord-string-check" aria-labelledby="chord-string-check-title" onClose={onClose}>

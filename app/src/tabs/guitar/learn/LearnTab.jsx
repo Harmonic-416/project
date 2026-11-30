@@ -8,6 +8,7 @@ import { STRUM_STEPS } from '../exercises/strumTiming.js'
 import PracticeScreen from '../practice/PracticeScreen.jsx'
 import { CHORDS } from '../practice/chords.js'
 import { unlockedCount } from '../practice/unlocks.js'
+import { useUsageDialog } from '../../../usage/useUsage.js'
 import ChordUnits from './ChordUnits.jsx'
 import '../../../auth/authTheme.css'
 import './Learn.css'
@@ -18,6 +19,7 @@ export default function LearnTab({ auth, progressVersion = 0 }) {
   const page = useRef(null)
   const heading = useRef(null)
   const confirmation = useRef(null)
+  useUsageDialog(confirmation, 'modal.guitar.unlock')
   const cancelUnlock = useRef(null)
   const resume = useRef(null)
   const unlockKey = `harmonic.guitar.unlock-all.${auth?.user?.id ?? 'guest'}`

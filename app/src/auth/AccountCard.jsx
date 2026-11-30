@@ -110,7 +110,8 @@ function AccountCard({ user, onSignOut, notice }) {
       </div>
 
       <p className="account-card__hint account-card__usage">
-        While you’re signed in, Harmonic records how long you spend on each screen each day, tied to this account,
+        While you’re signed in, Harmonic records how long you spend on each screen and pop-up, per day and per sitting,
+        tied to this account,
         so the team can see whether the app gets used. Nothing else about your visits is kept, and nothing is
         recorded if your browser sends Do Not Track or Global Privacy Control.
       </p>
