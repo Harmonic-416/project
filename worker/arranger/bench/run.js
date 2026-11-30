@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { cpus, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
-import { execSync } from 'node:child_process'
+import { execFileSync, execSync } from 'node:child_process'
 import { label, matchChord } from './lib/chords.js'
 import { readMusicXml } from './lib/musicxml.js'
 import { beatMetrics, chordMetrics, keyScore, lyricMetrics, lyricTruth, mean, melodyMetrics, round, scoreMetrics } from './lib/metrics.js'
@@ -12,7 +12,7 @@ import { SYNTH, repoFile } from './songs.js'
  * and scores it:
  *   npm run bench -- [--adapter baseline] [--songs id,id] [--voicings solo_ttbb,ttbb,satb,tb]
  *                    [--out dir] [--reuse-analysis] [--analysis-from dir] [--synth-only]
- *                    [--adapter-path file.js]
+ *                    [--adapter-path file.js] [--custom dir]
  * Writes <out>/results.json, <out>/summary.md and <out>/<song>.<voicing>.musicxml
  * (default out: bench/out/<adapter>). Build the set first: npm run bench:build.
  * --reuse-analysis: reuse the front end's saved analysis (<out>/analysis/)
@@ -20,6 +20,9 @@ import { SYNTH, repoFile } from './songs.js'
  * --analysis-from <dir>: reuse the analyses in <dir> instead (e.g. the
  * committed bench/results/baseline/analysis, so a back-end branch never
  * needs to run the models).
+ * --custom <dir>: run the audio files in <dir> (<id>.m4a / .mp3 / .wav /
+ * .flac / .ogg / .webm) instead of the test set: songs outside songs.js,
+ * with no truth, so they get the score-side metrics only (no build needed).
  */
 
 const HERE = new URL('./', import.meta.url).pathname
@@ -31,11 +34,22 @@ const voicings = opt('voicings', 'solo_ttbb,ttbb,satb,tb').split(',')
 const out = resolve(opt('out', join(HERE, 'out', adapterName)))
 const wanted = opt('songs') ? new Set(opt('songs').split(',')) : null
 const manifestPath = join(HERE, 'data', 'manifest.json')
-if (!existsSync(manifestPath)) {
+/** --custom <dir>: its audio files as real songs without truth (title = id). */
+function customSongs(dir) {
+  return readdirSync(dir)
+    .filter((f) => /\.(m4a|mp3|wav|flac|ogg|webm)$/i.test(f))
+    .sort()
+    .map((f) => {
+      const audio = join(dir, f)
+      const seconds = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', audio]).toString())
+      return { id: f.replace(/\.[^.]+$/, ''), kind: 'real', title: f.replace(/\.[^.]+$/, ''), audio, seconds }
+    })
+}
+if (!opt('custom') && !existsSync(manifestPath)) {
   console.error('No test set: run `npm run bench:build` first.')
   process.exit(2)
 }
-const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+const manifest = opt('custom') ? { songs: customSongs(resolve(opt('custom'))) } : JSON.parse(readFileSync(manifestPath, 'utf8'))
 const songs = manifest.songs.filter((s) => (!wanted || wanted.has(s.id)) && (!flag('synth-only') || s.kind === 'synth'))
 mkdirSync(out, { recursive: true })
 
@@ -90,7 +104,7 @@ function wordsTruth(song, truth) {
 
 const results = []
 for (const song of songs) {
-  const audioPath = join(HERE, 'data', song.audio)
+  const audioPath = resolve(join(HERE, 'data'), song.audio) // absolute for --custom songs
   // Truth: the synthetic songs' own, or a hand annotation in bench/truth/<id>.json (any of melody, chords, beats, key; times in seconds of the file).
   const annotation = join(HERE, 'truth', `${song.id}.json`)
   const truthFile = song.truth ? join(HERE, 'data', song.truth) : existsSync(annotation) ? annotation : null
@@ -129,7 +143,7 @@ for (const song of songs) {
     const file = join(out, `${song.id}.${voicing}.musicxml`)
     writeFileSync(file, o.musicXml)
     const score = readMusicXml(o.musicXml)
-    const v = { score: scoreMetrics(score, { melodyPart: o.melodyPart }) }
+    const v = { score: scoreMetrics(score, { melodyPart: o.melodyPart }), lyricsWritten: (score.parts[o.melodyPart] ?? score.parts[0]).notes.filter((n) => n.lyric).length }
     if (truth) {
       const w = written(score, o)
       if (truth.melody) v.melody = melodyMetrics(truth.melody, w.melody)
@@ -137,8 +151,8 @@ for (const song of songs) {
       if (truth.chords) v.harmonySung = chordMetrics(truth.chords, w.sung)
       if (sylTruth) v.lyrics = lyricMetrics(sylTruth, w.melody)
       if (o.key && truth.key) v.key = keyScore(truth.key, { tonic: (((o.key.tonic - o.transpose) % 12) + 12) % 12, minor: o.key.minor })
-      if (voicing === voicings[0] && truth.chords) v.chordsWritten = w.chords.map((c) => `${c.start.toFixed(1)} ${label(c)}`).slice(0, 40).join(' | ')
     }
+    if (voicing === voicings[0]) v.chordsWritten = written(score, o).chords.map((c) => `${c.start.toFixed(1)} ${label(c)}`).slice(0, 40).join(' | ')
     entry.voicings[voicing] = v
   }
   const first = entry.voicings[voicings[0]]

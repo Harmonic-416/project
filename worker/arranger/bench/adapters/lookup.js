@@ -23,7 +23,8 @@ import { readSheet } from '../lookup/sheet.js'
  *     arrangeSong as timed words (its placeLyrics writes them).
  *   - fallback: no lookup file, or an alignment below align.js's
  *     THRESHOLDS → the audio's chords (the baseline's path, profiles
- *     included) and / or no words; recorded in the result's `info`.
+ *     included) and / or the analysis' own words (Whisper's, if its
+ *     front end ran the words stage; else none); recorded in `info`.
  *
  * Contract as baseline.js. Needs a saved analysis (--analysis-from or
  * --reuse-analysis): it never runs the models. LOOKUP_BACKEND=<path to an
@@ -68,7 +69,9 @@ export async function run(ctx, { title, voicings, analysisFile }) {
 
   // What the arranger is fed: the sheet's chords as given (no profiles: not heard again), the sheet's words.
   const fed = aligned.chords ? { ...analysis, chords: aligned.chords, profiles: null } : { ...analysis }
-  fed.words = aligned.words
+  // Words that fall back keep the analysis' own (Whisper's, on a front end that ran the words stage; null in the bench's saved analyses).
+  fed.words = aligned.words ?? analysis.words ?? null
+  if (!aligned.words && analysis.words?.length) info.words = 'audio'
   const tune = readTune(analysis)
   const toTime = fromBeats(analysis.bars.beats)
   const toSeconds = (q) => toTime(tune.origin + q)
