@@ -238,6 +238,19 @@ export function useMidiPlayback({
     [cursorTo, passageStart, passageEnd],
   )
 
+  // A newly picked passage puts the Transport and the playhead on its first
+  // bar while nothing is playing, so the line shows where Play / Sing will
+  // start and waits there through the count-in. (Picking stops playback
+  // first, but that stop still sees the previous passage.) Declared after the
+  // rebuild above, so a passage that arrives with a new score lands too.
+  const hasPassage = Boolean(passage)
+  useEffect(() => {
+    if (!hasPassage || countInRef.current || Tone.Transport.state === 'started') return
+    setScoreSeconds(passageStart)
+    cursorTo(passageStart)
+    setPosition(passageStart)
+  }, [hasPassage, passageStart, playbackSchedule, cursorTimestamps, beats, cursorTo])
+
   useEffect(() => () => setLoop(null), [cursorTimestamps, setLoop])
   useEffect(() => {
     if (!loop) return undefined
