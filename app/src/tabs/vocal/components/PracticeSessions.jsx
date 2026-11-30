@@ -134,7 +134,8 @@ function SongCard({ entry, supabase, openAtFirst, onRecordingDeleted, onPractise
         </span>
         <span className="practice-song__summary">
           Practised {summary.times} {summary.times === 1 ? 'time' : 'times'} · {summary.attempts}{' '}
-          {summary.attempts === 1 ? 'attempt' : 'attempts'} · best <strong>{summary.best}%</strong> · last {timeAgo(summary.lastPractised)}
+          {summary.attempts === 1 ? 'attempt' : 'attempts'}
+          {summary.best !== null && <> · best <strong>{summary.best}%</strong></>} · last {timeAgo(summary.lastPractised)}
         </span>
         <span className="practice-session__chevron" aria-hidden="true">
           <ChevronDown size={18} className={open ? 'is-open' : undefined} />
@@ -205,7 +206,8 @@ function SessionItem({ session, supabase, openAtFirst, onRecordingDeleted, onOpe
         <span className="practice-session__summary">
           {summary ? (
             <>
-              {summary.attempts} {summary.attempts === 1 ? 'attempt' : 'attempts'} · best <strong>{summary.best}%</strong>
+              {summary.attempts} {summary.attempts === 1 ? 'attempt' : 'attempts'}
+              {summary.best !== null && <> · best <strong>{summary.best}%</strong></>}
               {summary.recordings ? ` · ${summary.recordings} ${summary.recordings === 1 ? 'recording' : 'recordings'}` : ''}
             </>
           ) : (

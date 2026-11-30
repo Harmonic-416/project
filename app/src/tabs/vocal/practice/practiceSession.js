@@ -83,6 +83,32 @@ export function lastPractisedOf(session) {
 }
 
 /**
+ * A sung take of a selected passage rather than the song (change:
+ * add-vocal-segment-library): its verdicts judge only the passage's notes
+ * and leave the rest null, which a take of the whole song never does (every
+ * note is judged when it ends). Its accuracy is for those bars, so it must
+ * not count as the song's best. Guitar runs say what they were with mode
+ * and full_run and are left to those.
+ */
+export function isPassageAttempt(attempt) {
+  if ((attempt?.instrument ?? 'voice') !== 'voice' || attempt?.mode || !Array.isArray(attempt.verdicts)) return false
+  return attempt.verdicts.some((v) => v === null) && attempt.verdicts.some((v) => v !== null)
+}
+
+/** "Bars 5–8" for a passage take, from the printed bar of each note (songBars.js), or null. */
+export function passageBars(verdicts, barNumbers) {
+  if (!Array.isArray(verdicts) || !barNumbers || barNumbers.length !== verdicts.length) return null
+  const judged = verdicts.flatMap((v, i) => (v === null ? [] : [barNumbers[i]]))
+  return judged.length ? { first: Math.min(...judged), last: Math.max(...judged) } : null
+}
+
+/** The best accuracy among takes of the whole song (passage takes don't count), or null. */
+function bestWhole(attempts) {
+  const whole = attempts.filter((a) => !isPassageAttempt(a)).map((a) => Number(a.accuracy))
+  return whole.length ? Math.round(Math.max(...whole) * 10) / 10 : null
+}
+
+/**
  * One entry per song for the Practice sessions view: the song, its sessions
  * (newest first, each with `attempts`), and a summary — how many times it
  * was practised (sessions with at least one attempt), attempts in all, best
@@ -109,7 +135,6 @@ export function groupSessionsBySong(sessions) {
     }
     entry.sessions.push(session)
   }
-  const round1 = (n) => Math.round(n * 10) / 10
   return [...bySong.values()]
     .map((entry) => {
       const sessionsSorted = [...entry.sessions].sort((a, b) => ms(b.started_at) - ms(a.started_at))
@@ -120,7 +145,7 @@ export function groupSessionsBySong(sessions) {
         summary: {
           times: sessionsSorted.length,
           attempts: attempts.length,
-          best: round1(Math.max(...attempts.map((a) => Number(a.accuracy)))),
+          best: bestWhole(attempts),
           lastPractised: new Date(Math.max(...sessionsSorted.map(lastPractisedOf))).toISOString(),
         },
       }
@@ -148,14 +173,14 @@ export function groupBySession(sessions, attempts) {
   }
 }
 
-/** Best, latest and mean accuracy of a session's attempts (null with none). */
+/** Best (of whole-song takes), latest and mean accuracy of a session's attempts (null with none). */
 export function sessionSummary(attempts) {
   if (!attempts?.length) return null
   const scores = attempts.map((a) => Number(a.accuracy))
   const round1 = (n) => Math.round(n * 10) / 10
   return {
     attempts: attempts.length,
-    best: round1(Math.max(...scores)),
+    best: bestWhole(attempts),
     latest: round1(scores[scores.length - 1]),
     mean: round1(scores.reduce((sum, n) => sum + n, 0) / scores.length),
     recordings: attempts.filter((a) => a.recording_path).length,

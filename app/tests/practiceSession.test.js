@@ -17,6 +17,8 @@ import {
   rollover,
   sessionLength,
   sessionSummary,
+  isPassageAttempt,
+  passageBars,
 } from '../src/tabs/vocal/practice/practiceSession.js'
 
 const T0 = Date.parse('2026-10-20T10:00:00Z')
@@ -117,6 +119,26 @@ describe('grouping', () => {
     expect(ode.summary).toEqual({ times: 2, attempts: 3, best: 82.3, lastPractised: at(320) })
     expect(grouped[0].summary).toEqual({ times: 1, attempts: 1, best: 50, lastPractised: at(410) })
     expect(groupSessionsBySong([])).toEqual([])
+  })
+
+  it('never counts a take of selected bars as the song’s best', () => {
+    const whole = { id: 'w', created_at: at(10), accuracy: 64, instrument: 'voice', verdicts: ['hit', 'miss', 'hit'] }
+    const passage = { id: 'p', created_at: at(20), accuracy: 100, instrument: 'voice', verdicts: [null, 'hit', null] }
+    expect(isPassageAttempt(passage)).toBe(true)
+    expect(isPassageAttempt(whole)).toBe(false)
+    expect(isPassageAttempt({ ...passage, instrument: 'guitar' })).toBe(false) // guitar says so with full_run
+    expect(isPassageAttempt({ ...passage, verdicts: null })).toBe(false) // older attempts: no way to tell
+    const [song] = groupSessionsBySong([
+      { id: 's', song_id: 'amazing', song_title: 'Amazing Grace', instrument: 'voice', started_at: at(0), ended_at: at(30), attempts: [whole, passage] },
+    ])
+    expect(song.summary).toMatchObject({ attempts: 2, best: 64 })
+    expect(sessionSummary([passage]).best).toBeNull()
+    expect(sessionSummary([passage, whole])).toMatchObject({ best: 64, latest: 64 })
+  })
+
+  it('names the bars a passage take covered', () => {
+    expect(passageBars([null, 'hit', 'miss', null], [1, 2, 3, 4])).toEqual({ first: 2, last: 3 })
+    expect(passageBars([null, 'hit'], [1])).toBeNull() // bars remembered for another version of the song
   })
 
   it('summarises a session', () => {
