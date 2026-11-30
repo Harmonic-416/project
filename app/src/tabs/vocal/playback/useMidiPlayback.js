@@ -32,6 +32,7 @@ export function useMidiPlayback({
   cursorTimestamps,
   sheetMusicRef,
   minDuration = 0,
+  passage = null,
   beats = NO_BEATS,
   metronome = METRONOME_OFF,
   rate = 1,
@@ -170,11 +171,12 @@ export function useMidiPlayback({
     Tone.Transport.loopEnd = scoreTicks(range.end)
     Tone.Transport.loop = true
   }, [])
-  const play = useCallback(async () => {
+  const play = useCallback(async ({ repeat = passage?.loop, preview = false } = {}) => {
     if (!playbackSchedule.length || countInRef.current) return
     await Tone.start()
     // With a passage on repeat, Play starts inside it.
-    const looped = loopRef.current
+    if (!preview) setLoop(repeat && passage ? passage : null)
+    const looped = preview ? loopRef.current : passage
     if (looped) {
       const at = getScoreSeconds()
       if (at < looped.start || at >= looped.end) {
@@ -214,7 +216,7 @@ export function useMidiPlayback({
     }, (startAt - Tone.now()) * 1000)
     countInRef.current = { timer, token }
     setState('counting')
-  }, [playbackSchedule, sheetMusicRef, beats, flash, cursorTo])
+  }, [playbackSchedule, sheetMusicRef, beats, flash, cursorTo, passage, setLoop])
 
   const pause = useCallback(() => {
     if (!cancelCountIn()) Tone.Transport.pause()
@@ -224,16 +226,20 @@ export function useMidiPlayback({
   const stop = useCallback(() => {
     cancelCountIn()
     Tone.Transport.stop()
-    setScoreSeconds(0)
-    sheetMusicRef.current?.reset()
-    setPosition(0)
+    setLoop(null)
+    const start = passage?.start ?? 0
+    setScoreSeconds(start)
+    cursorTo(start)
+    setPosition(start)
     setBeat(null)
     setState('stopped')
-  }, [cancelCountIn, sheetMusicRef])
+  }, [cancelCountIn, cursorTo, passage, setLoop])
 
+  const passageStart = passage?.start ?? 0
+  const passageEnd = passage?.end ?? duration
   const seek = useCallback(
     (time) => {
-      const clamped = Math.max(0, Math.min(time, duration))
+      const clamped = Math.max(passageStart, Math.min(time, passageEnd))
       setScoreSeconds(clamped)
       cursorTo(clamped)
       setPosition(clamped)
@@ -255,7 +261,7 @@ export function useMidiPlayback({
     let raf
     const tick = () => {
       const t = getScoreSeconds()
-      if (t >= duration) {
+      if (!loopRef.current && t >= (passage?.end ?? duration)) {
         stop()
         return
       }
@@ -264,7 +270,7 @@ export function useMidiPlayback({
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [state, duration, stop])
+  }, [state, duration, passage, stop])
 
   return { state, position, duration, rate, beat, play, pause, stop, seek, loop, setLoop }
 }

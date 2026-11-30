@@ -36,7 +36,7 @@ const getTransportSeconds = () => (Tone.Transport.state === 'started' ? getScore
  * counted live; reaching the end shows the score, and a run from the start
  * joins the saved tries for `runsKey` (practice/sessionRuns.js; on the account too with `runsRemote`).
  */
-function TroubleSpotsPlayer({ melody, playback, sheetMusicRef, disabled, runsKey, runsRemote = null, meterSlot = null }) {
+function TroubleSpotsPlayer({ melody, passage, playback, sheetMusicRef, disabled, runsKey, runsRemote = null, meterSlot = null }) {
   const [missed, setMissed] = useState([])
   const missedRef = useRef([])
   const [run, setRun] = useState(null) // { right, close, missed, finished, from }
@@ -116,9 +116,12 @@ function TroubleSpotsPlayer({ melody, playback, sheetMusicRef, disabled, runsKey
   const play = useCallback(async () => {
     if (startWithMicrophone && !(await startWithMicrophone())) return
     if (!(await mic.start())) return
-    if (playback.state !== 'paused' || !trackerRef.current) startRun(getScoreSeconds())
-    await playback.play()
-  }, [mic, playback, startRun, startWithMicrophone])
+    if (playback.state !== 'paused' || !trackerRef.current) {
+      if (passage) playback.seek(passage.start)
+      startRun(getScoreSeconds())
+    }
+    await playback.play({ repeat: false })
+  }, [mic, passage, playback, startRun, startWithMicrophone])
 
   const seek = useCallback(
     (time) => {
@@ -152,7 +155,7 @@ function TroubleSpotsPlayer({ melody, playback, sheetMusicRef, disabled, runsKey
     if (playback.state !== 'stopped' || prev === 'stopped' || !trackerRef.current) return
     const tracker = trackerRef.current
     trackerRef.current = null
-    const finished = lastTimeRef.current >= playback.duration - END_SLACK_SECONDS
+    const finished = lastTimeRef.current >= (passage?.end ?? playback.duration) - END_SLACK_SECONDS
     if (finished) applyVerdicts(tracker.collect(Infinity))
     const r = runRef.current
     if (r) {
@@ -160,7 +163,7 @@ function TroubleSpotsPlayer({ melody, playback, sheetMusicRef, disabled, runsKey
       if (finished) {
         const result = summarizeTroubleRun(runRef.current)
         // Only a run from the top is a fair comparison with the others.
-        const charted = result.total > 0 && r.from <= (melody[0]?.time ?? 0) + 1e-3
+        const charted = !passage && result.total > 0 && r.from <= (melody[0]?.time ?? 0) + 1e-3
         if (charted) addRun(result.score, { total: result.total, right: result.right, half: result.close, missed: result.missed })
         setSummary(result.total > 0 ? { ...result, charted } : null)
         if (result.score >= 90) sfx.perfect()
@@ -169,7 +172,7 @@ function TroubleSpotsPlayer({ melody, playback, sheetMusicRef, disabled, runsKey
       }
     }
     mic.stop()
-  }, [playback.state, playback.duration, applyVerdicts, mic, melody, addRun, updateRun])
+  }, [playback.state, playback.duration, passage, applyVerdicts, mic, melody, addRun, updateRun])
 
   // Leaving the mode takes the marks off the score.
   useEffect(() => {
@@ -192,7 +195,8 @@ function TroubleSpotsPlayer({ melody, playback, sheetMusicRef, disabled, runsKey
       <PlaybackControls
         state={playback.state}
         position={playback.position}
-        duration={playback.duration}
+        startTime={passage?.start}
+        duration={passage?.end ?? playback.duration}
         rate={playback.rate}
         onPlay={play}
         onPause={playback.pause}

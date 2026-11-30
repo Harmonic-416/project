@@ -13,7 +13,7 @@ function formatTime(seconds) {
  * readout shows real time at a slowed tempo; leave it out when the player
  * already reports real time (alphaTab).
  */
-function PlaybackControls({ state, position, duration, rate = 1, onPlay, onPause, onStop, onSeek, disabled, seekOnInput = false }) {
+function PlaybackControls({ state, position, duration, startTime = 0, rate = 1, onPlay, onPause, onStop, onSeek, disabled, seekOnInput = false }) {
   // 'counting' is the metronome's count-in before playback starts.
   const counting = state === 'counting'
   const isPlaying = state === 'playing' || counting
@@ -41,10 +41,10 @@ function PlaybackControls({ state, position, duration, rate = 1, onPlay, onPause
         type="range"
         className="playback-controls__seek"
         aria-label="Playback position"
-        min={0}
+        min={startTime}
         max={duration || 0}
         step={0.01}
-        value={Math.min(position, duration || 0)}
+        value={Math.max(startTime, Math.min(position, duration || 0))}
         onInput={seekOnInput ? seek : undefined}
         onChange={seekOnInput ? undefined : seek}
         disabled={disabled || !duration || counting}

@@ -17,7 +17,7 @@ export function sectionTimeline(timeline, section) {
     }
     if (bar.index === section.last) break
   }
-  if (!range) return null
+  if (!range || range.last !== section.last) return null
   const { startTick, endTick } = range
 
   return {

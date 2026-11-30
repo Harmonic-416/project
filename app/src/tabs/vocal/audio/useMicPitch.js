@@ -1,3 +1,4 @@
+import { microphoneError } from '../../../audio/capture/microphoneError.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createDynamicsTracker } from './dynamics.js'
 import { createPitchTracker, midiToNoteName } from './pitchDetector.js'
@@ -76,6 +77,7 @@ export function useMicPitch({ getTime, onSample, onRecordingFrame }) {
     setError(null)
     samplesRef.current = []
     try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone access needs a secure (HTTPS) page in a current browser.')
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       })
@@ -144,7 +146,7 @@ export function useMicPitch({ getTime, onSample, onRecordingFrame }) {
       return true
     } catch (err) {
       console.error(err)
-      setError(err.message || 'Microphone unavailable.')
+      setError(microphoneError(err))
       setStatus('error')
       return false
     }
