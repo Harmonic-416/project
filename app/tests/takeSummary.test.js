@@ -46,6 +46,16 @@ describe('summarizeTake', () => {
     expect(more.moreSpots).toBe(1)
   })
 
+  it('says how the spot’s bars went as a whole and which note to name it by', () => {
+    const notes = line.map((n, i) => ({ ...n, midi: 60 + i }))
+    // bars 3–4 (notes 4–7): notes 5 and 6 missed, 6 the furthest flat
+    const take = summarizeTake({ line: notes, hits: allBut([5, 6]), centsByNote: new Map([[5, -30], [6, -60]]), bars })
+    expect(take.spots[0]).toMatchObject({ label: 'Bars 3–4', total: 4, hit: 2, worstNote: 66 })
+    // nothing heard: no note to blame
+    const silent = summarizeTake({ line: notes, hits: allBut([2]), centsByNote: new Map(), bars })
+    expect(silent.spots[0]).toMatchObject({ direction: 'silent', worstNote: null, total: 2, hit: 1 })
+  })
+
   it('calls a spot unsteady when it went both ways', () => {
     const take = summarizeTake({ line, hits: allBut([2, 3]), centsByNote: new Map([[2, -90], [3, 90]]), bars })
     expect(take.spots[0].direction).toBe('mixed')

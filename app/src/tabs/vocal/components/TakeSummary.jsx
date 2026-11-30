@@ -1,4 +1,4 @@
-import { Repeat } from 'lucide-react'
+import { Bookmark, BookmarkCheck, Repeat } from 'lucide-react'
 import './TakeSummary.css'
 
 /**
@@ -9,10 +9,18 @@ import './TakeSummary.css'
  * accuracy counts a note sung an octave away as in tune, the way the notes
  * are judged, so a bass singing a treble line isn't told they're 0% in tune.
  * `children` holds the take's actions (download, clear, share).
+ *
+ * The spots can go to the practice library (change: add-vocal-segment-library)
+ * with one tap each, or all at once: `spotActions` is { isSaved(spot),
+ * save(spot) }. `passageLabel` ("bars 5–8") says the take was of a passage
+ * and the score is for those bars only.
  */
-function TakeSummary({ summary, accuracy, octaveAccuracy, dynamicsLine, onLoop, children }) {
+function TakeSummary({ summary, accuracy, octaveAccuracy, dynamicsLine, onLoop, passageLabel = null, spotActions = null, children }) {
   const tier = summary.ratio >= 0.9 ? 'great' : summary.ratio >= 0.6 ? 'good' : 'start'
   const octaveHelps = octaveAccuracy !== null && octaveAccuracy > accuracy + 0.5
+  // A spot needs its bars to be saved (a score without bar lines has none).
+  const saveable = (spot) => Boolean(spotActions) && spot.fromBar !== null
+  const unsaved = summary.spots.filter((spot) => saveable(spot) && !spotActions.isSaved(spot))
   return (
     <div className={`take-summary take-summary--${tier}`} role="status">
       <div className="take-summary__head">
@@ -25,6 +33,7 @@ function TakeSummary({ summary, accuracy, octaveAccuracy, dynamicsLine, onLoop, 
         </span>
         <div>
           <strong className="take-summary__title">{summary.title}</strong>
+          {passageLabel && <span className="take-summary__passage">{passageLabel[0].toUpperCase() + passageLabel.slice(1)} only</span>}
           <p className="take-summary__score">
             <b>
               {summary.hit} of {summary.total} notes
@@ -47,12 +56,36 @@ function TakeSummary({ summary, accuracy, octaveAccuracy, dynamicsLine, onLoop, 
                 <span>
                   <b>{spot.label}</b> · {spot.words}
                 </span>
-                <button type="button" className="take-summary__hear" onClick={() => onLoop(spot)}>
-                  <Repeat size="1.1em" aria-hidden="true" /> Loop it
-                </button>
+                <span className="take-summary__spot-actions">
+                  <button type="button" className="take-summary__hear" onClick={() => onLoop(spot)}>
+                    <Repeat size="1.1em" aria-hidden="true" /> Loop it
+                  </button>
+                  {saveable(spot) && (
+                    <button
+                      type="button"
+                      className="take-summary__hear take-summary__save"
+                      disabled={spotActions.isSaved(spot)}
+                      onClick={() => spotActions.save(spot)}
+                      aria-label={spotActions.isSaved(spot) ? `${spot.label} is in your practice library` : `Save ${spot.label} to your practice library`}
+                    >
+                      {spotActions.isSaved(spot) ? <BookmarkCheck size="1.1em" aria-hidden="true" /> : <Bookmark size="1.1em" aria-hidden="true" />}{' '}
+                      {spotActions.isSaved(spot) ? 'Saved' : 'Save'}
+                    </button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
+          {unsaved.length > 0 && (
+            <p className="take-summary__library">
+              Save a spot to find it in your practice library, with how each try goes.
+              {unsaved.length > 1 && (
+                <button type="button" className="take-summary__link" onClick={() => unsaved.forEach((spot) => spotActions.save(spot))}>
+                  Save all {unsaved.length}
+                </button>
+              )}
+            </p>
+          )}
           {summary.moreSpots > 0 && (
             <p className="take-summary__more">
               and {summary.moreSpots} more spot{summary.moreSpots === 1 ? '' : 's'} marked in red on the score

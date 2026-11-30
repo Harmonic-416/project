@@ -59,6 +59,20 @@ function describe(centsList) {
 }
 
 /**
+ * The note a spot is named after ("flat on A4"): the one sung furthest off
+ * in the spot's direction, or — when nothing was heard to go by — the
+ * highest note missed, the one singers usually mean. MIDI number, or null
+ * where a pitch can't be blamed (not heard at all, or no pitch on the notes).
+ */
+function worstNoteOf(missedNotes, direction) {
+  if (direction === 'silent' || !missedNotes.length) return null
+  const heard = missedNotes.filter((n) => n.cents !== null && n.cents !== undefined)
+  const pool = direction === 'flat' ? heard.filter((n) => n.cents < 0) : direction === 'sharp' ? heard.filter((n) => n.cents >= 0) : heard
+  if (pool.length) return pool.reduce((a, b) => (Math.abs(b.cents) > Math.abs(a.cents) ? b : a)).midi ?? null
+  return missedNotes.reduce((a, b) => ((b.midi ?? -Infinity) > (a.midi ?? -Infinity) ? b : a)).midi ?? null
+}
+
+/**
  * @param {{ line: Array<{time:number}>, hits: Set<number>, centsByNote: Map<number, number|null>, bars: Array<{time:number, number:number}> }} input
  *   line: the judged melody; hits / centsByNote are keyed by position in `line`.
  */
@@ -74,12 +88,14 @@ export function summarizeTake({ line, hits, centsByNote, bars, max = MAX_SPOTS }
     const bar = barAt(bars, note.time)
     const number = bar?.number ?? null
     const last = runs[runs.length - 1]
+    const cents = centsByNote.get(i) ?? null
     if (last && number !== null && last.toBar !== null && number - last.toBar <= 1) {
       last.toBar = number
-      last.cents.push(centsByNote.get(i) ?? null)
+      last.cents.push(cents)
+      last.missedNotes.push({ midi: note.midi, cents })
       last.count += 1
     } else {
-      runs.push({ fromBar: number, toBar: number, time: bar?.time ?? note.time, cents: [centsByNote.get(i) ?? null], count: 1 })
+      runs.push({ fromBar: number, toBar: number, time: bar?.time ?? note.time, cents: [cents], missedNotes: [{ midi: note.midi, cents }], count: 1 })
     }
   })
   const spots = runs
@@ -87,12 +103,22 @@ export function summarizeTake({ line, hits, centsByNote, bars, max = MAX_SPOTS }
     .sort((a, b) => b.count - a.count || a.time - b.time)
     .slice(0, max)
     .sort((a, b) => a.time - b.time)
-    .map(({ cents: _cents, ...spot }) => ({
-      ...spot,
-      label: spotLabel(spot.fromBar, spot.toBar),
-      // Where the passage ends (the next bar's start), for looping it; null = the end of the song.
-      endTime: bars.find((bar) => spot.toBar !== null && bar.number === spot.toBar + 1)?.time ?? null,
-    }))
+    .map(({ cents: _cents, missedNotes, ...spot }) => {
+      // Every note of the spot's bars, landed or not: how the passage went as a whole (its score in the library).
+      const inBars = spot.fromBar === null ? [] : line.flatMap((note, i) => {
+        const number = barAt(bars, note.time)?.number
+        return number >= spot.fromBar && number <= spot.toBar ? [i] : []
+      })
+      return {
+        ...spot,
+        label: spotLabel(spot.fromBar, spot.toBar),
+        // Where the passage ends (the next bar's start), for looping it; null = the end of the song.
+        endTime: bars.find((bar) => spot.toBar !== null && bar.number === spot.toBar + 1)?.time ?? null,
+        total: inBars.length,
+        hit: inBars.filter((i) => hits.has(i)).length,
+        worstNote: worstNoteOf(missedNotes, spot.direction),
+      }
+    })
 
   return { hit, total, ratio, stars: starsFor(ratio), title: headline(ratio), spots, moreSpots: Math.max(0, runs.length - spots.length) }
 }

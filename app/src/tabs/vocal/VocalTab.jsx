@@ -1,9 +1,15 @@
 import VocalPassagePicker from './components/VocalPassagePicker.jsx'
+import SavedSectionChips from './components/SavedSectionChips.jsx'
 import { passageNotes, vocalPassage } from './practice/vocalPassage.js'
+import { dragBars, selectionLabel, tapBar } from './practice/barSelection.js'
+import PracticeSectionLibrary from '../../ui/PracticeSectionLibrary.jsx'
+import { useSectionLibrary } from '../shared/useSectionLibrary.js'
+import { findSection, sectionsForSong, spotNote, spotScore } from '../shared/sectionLibrary.js'
+import { midiToNoteName } from './audio/pitchDetector.js'
 import TipAnchor from '../../ui/onboarding/Tip.jsx'
 import { useOnboardingBusy, usePracticeOnboarding } from '../../ui/onboarding/useOnboarding.js'
 import SongQuickAction from '../../ui/SongQuickAction.jsx'
-import { BookOpen, CalendarDays, Mic, Music, PenLine, Repeat, Search, Settings, Sparkles, X } from 'lucide-react'
+import { BookOpen, CalendarDays, Library, Mic, Music, PenLine, Repeat, Search, Settings, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './theme/vocalTheme.css'
 import './theme/motion.css'
@@ -95,11 +101,13 @@ const renderSongMeta = (song) => <SongCardMeta song={song} />
 function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fileToOpenId, onFileOpened, sessionsToOpen, onSessionsOpened, myFilesVersion = 0, initialSection = 'songs', initialWarmUp = false }) {
   const { markActive } = usePracticeOnboarding()
   const [section, setSection] = useState(initialSection) // songs | learn | compose (the capsule bar)
-  const [view, setView] = useState(sharedAttemptId ? 'shared' : 'library') // within Songs: library | search | shared | detail | sessions
+  const [view, setView] = useState(sharedAttemptId ? 'shared' : 'library') // within Songs: library | search | shared | detail | sessions | sections
   // The song the sessions view is for ({ songId, fingerprint, title }), or null for every song.
   const [sessionsFor, setSessionsFor] = useState(null)
   // Where the sessions view goes back to: the library, or the open song.
   const [sessionsReturnTo, setSessionsReturnTo] = useState('library')
+  // Where the practice library goes back to: the song list, or the open song.
+  const [sectionsReturnTo, setSectionsReturnTo] = useState('library')
   // Where the back button goes: a cloud song opens from the search view, a
   // built-in song or an upload from the library view, and a level's song from
   // Learn (its level id kept in `learnLevel`, so Learn reopens on it).
@@ -320,6 +328,8 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
   // Follow a share link once someone is signed in. Before that, the gate
   // shows a phase derived from auth (see sharedGate below).
   const userId = auth.user?.id ?? null
+  // Saved practice sections, across songs (change: add-vocal-segment-library): on the account signed in, else this browser.
+  const library = useSectionLibrary({ supabase, userId, instrument: 'voice' })
   const attemptToOpen = sharedAttemptId ?? openTryId
   useEffect(() => {
     if (!attemptToOpen || !userId || !supabase) return undefined
@@ -537,6 +547,8 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
       setPassageNotice('The selected bars are unavailable in this score. Choose a new passage.')
     }
   }, [scoreModel, selectedBars, passage])
+  // "bars 5–8" / "bar 5" / "pickup–bar 3": what Play and Sing will cover.
+  const passageLabel = passage ? selectionLabel(passage).replace(/^./, (c) => c.toLowerCase()) : null
 
   const playback = useMidiPlayback({
     passage: practiceMode === 'wait' || shared?.phase === 'open' ? null : passage,
@@ -550,6 +562,23 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
   })
 
   useOnboardingBusy(['counting', 'playing'].includes(playback.state))
+  const transportBusy = ['counting', 'playing'].includes(playback.state)
+
+  // One selection, however it was picked: bars tapped or dragged on the score, the From / To lists, a
+  // saved section or a take's trouble spot (practice/barSelection.js). Picking stops what is playing.
+  const setPassage = useCallback(
+    (next) => {
+      playback.stop()
+      playback.setLoop(null)
+      setPassageNotice(null)
+      setSelection(next ? { ...next, songKey: passageSongKey } : null)
+    },
+    [playback, passageSongKey],
+  )
+  const handleBarTap = useCallback((number, options) => setPassage(tapBar(selectedBars, number, options)), [setPassage, selectedBars])
+  const handleBarDrag = useCallback((anchor, number) => setPassage(dragBars(selectedBars, anchor, number)), [setPassage, selectedBars])
+  // Starting from a selected bar, Play counts in a bar first (with the metronome's count-in off too).
+  const playFromSelection = useCallback(() => playback.play({ countIn: Boolean(passage) }), [playback, passage])
 
   const melody = useMemo(() => (scoreModel ? melodyLine(scoreModel.notes) : []), [scoreModel])
   // Practice scores are kept per song, part, accompaniment and mode (on the device, and on the account when signed in).
@@ -614,6 +643,60 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
     }
     return { wait: remote('wait'), trouble: remote('trouble') }
   }, [runsUserId, runsFingerprint, runsSongId, runsTitle, runsPartId, runsPartName, runsAccompaniment])
+
+  // What a saved section records about this song and part. The part is named only when there is a choice.
+  const sectionSong = useMemo(
+    () =>
+      runsFingerprint
+        ? { songFingerprint: runsFingerprint, songId: runsSongId, songTitle: runsTitle, partId: runsPartId, partName: multiPart ? runsPartName : null }
+        : null,
+    [runsFingerprint, runsSongId, runsTitle, runsPartId, runsPartName, multiPart],
+  )
+  const { sections: savedSections, save: saveSection, practised: sectionPractised } = library
+  const songSections = useMemo(
+    () => (sectionSong ? sectionsForSong(savedSections, { songFingerprint: sectionSong.songFingerprint, partId: sectionSong.partId }) : []),
+    [savedSections, sectionSong],
+  )
+  const savedSelection = sectionSong && passage ? findSection(savedSections, { ...sectionSong, instrument: 'voice', first: passage.first, last: passage.last }) : null
+  const [savingSelection, setSavingSelection] = useState(false)
+  // The last take of a passage, so bars saved right after singing them start with that score.
+  const lastPassageTake = useRef(null)
+  const saveSelection = useCallback(async () => {
+    if (!sectionSong || !passage) return
+    const take = lastPassageTake.current
+    const sungJustNow =
+      take && take.songFingerprint === sectionSong.songFingerprint && take.partId === sectionSong.partId && take.first === passage.first && take.last === passage.last
+    setSavingSelection(true)
+    await saveSection({ ...sectionSong, first: passage.first, last: passage.last, source: 'manual', score: sungJustNow ? take.score : null })
+    setSavingSelection(false)
+  }, [sectionSong, passage, saveSection])
+  // A take's trouble spots, one tap each into the library, named from what the take heard.
+  const spotActions = useMemo(
+    () =>
+      sectionSong && {
+        isSaved: (spot) => Boolean(findSection(savedSections, { ...sectionSong, instrument: 'voice', first: spot.fromBar, last: spot.toBar })),
+        save: (spot) =>
+          saveSection({
+            ...sectionSong,
+            first: spot.fromBar,
+            last: spot.toBar,
+            note: spotNote(spot, midiToNoteName),
+            score: spotScore(spot),
+            source: 'take',
+          }),
+      },
+    [sectionSong, savedSections, saveSection],
+  )
+  // A take of exactly a saved section's bars counts for that section.
+  const handleScored = useCallback(
+    ({ passage: sung, score }) => {
+      if (!sung || !sectionSong) return
+      const take = { songFingerprint: sectionSong.songFingerprint, partId: sectionSong.partId, first: sung.first, last: sung.last }
+      lastPassageTake.current = { ...take, score }
+      sectionPractised(take, score)
+    },
+    [sectionSong, sectionPractised],
+  )
 
   // With all parts on screen, fade every note but the selected part's.
   useEffect(() => {
@@ -698,6 +781,95 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
     setArrangement(null)
   }, [playback, returnTo])
 
+  // A saved section, from the practice library: its song opens (or comes back
+  // to the front) on its part, in Listen, with its bars selected and on repeat,
+  // ready to loop or sing. Found the way Practice sessions finds a song: the
+  // catalog by id, a built-in or a file on this device by fingerprint.
+  const openSavedSection = useCallback(
+    async (saved) => {
+      const pick = { first: saved.first, last: saved.last, loop: true, songKey: saved.songFingerprint }
+      playback.stop()
+      setPassageNotice(null)
+      if (notation?.fingerprint === saved.songFingerprint) {
+        setSelection(pick)
+        if ((saved.partId ?? undefined) !== (selectedPart?.id ?? undefined) && saved.partId) handlePartChange(saved.partId)
+        setPracticeMode('listen')
+        if (view !== 'detail') {
+          setScoreModel(null) // the viewer renders the score again; the panels wait for it
+          setView('detail')
+        }
+        return
+      }
+      setReturnTo('sections')
+      setSelection(pick) // kept through the load: it names this song's fingerprint
+      const onPart = () => {
+        if (saved.partId) setPracticePart(saved.partId)
+        setPracticeMode('listen')
+      }
+      try {
+        if (saved.songId) {
+          beginLoad()
+          const song = await fetchCatalogSong(supabase, saved.songId)
+          if (!song) throw new Error('This catalog song is no longer available.')
+          const bytes = await fetchCloudNotation(supabase, song)
+          if (await loadFromArrayBuffer(bytes, `${song.title ?? saved.songTitle}.musicxml`, { title: song.title ?? saved.songTitle, catalogSongId: saved.songId })) onPart()
+          return
+        }
+        beginLoad()
+        for (const song of songLibrary) {
+          const response = await fetch(song.url)
+          if (!response.ok) continue
+          const bytes = await response.arrayBuffer()
+          if ((await fingerprintBytes(bytes)) === saved.songFingerprint) {
+            if (await loadFromArrayBuffer(bytes, song.filename, { builtin: true })) onPart()
+            return
+          }
+        }
+        const mine = await loadMyFile(saved.songFingerprint)
+        if (mine) {
+          if (await loadFromArrayBuffer(mine.bytes, mine.name)) onPart()
+          return
+        }
+        throw new Error(`Open ${saved.songTitle ? `“${saved.songTitle}”` : 'this song'}’s file once on this device to practise it here.`)
+      } catch (err) {
+        setSelection(null)
+        beginLoad()
+        fail(err, 'Could not open that song.')
+      }
+    },
+    [playback, notation, selectedPart, handlePartChange, view, beginLoad, loadFromArrayBuffer, fail],
+  )
+
+  // Keys on the song screen: Space plays or pauses (Listen), R starts or stops a take (Listen), Esc
+  // clears the selected bars. Never while typing, in a dialog, or when Space belongs to a focused button.
+  const recordControl = useRef(null)
+  const keysOn = section === 'songs' && view === 'detail' && Boolean(scoreModel) && shared?.phase !== 'open' && !settingsOpen
+  useEffect(() => {
+    if (!keysOn) return undefined
+    const onKey = (event) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"]')) return
+      const recording = Boolean(recordControl.current?.listening)
+      if (event.key === ' ') {
+        if (practiceMode !== 'listen' || recording || target?.closest('button, a, [role="button"], [role="radio"], [role="tab"]')) return
+        event.preventDefault()
+        if (transportBusy) playback.pause()
+        else playFromSelection()
+      } else if (event.key === 'r' || event.key === 'R') {
+        if (practiceMode !== 'listen' || event.repeat || !recordControl.current) return
+        event.preventDefault()
+        recordControl.current.toggle()
+      } else if (event.key === 'Escape') {
+        if (!selectedBars || recording || transportBusy) return
+        event.preventDefault()
+        setPassage(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [keysOn, practiceMode, transportBusy, playback, playFromSelection, selectedBars, setPassage])
+
   // A level's song plays on the Songs screen, but the singer is still in
   // Learn: the capsule bar (and its colour) says so.
   const inLevelSong = section === 'songs' && view === 'detail' && returnTo === 'learn'
@@ -757,6 +929,20 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                 setView('sessions')
               }}
             />
+            <SongQuickAction
+              kind="sections"
+              icon={Library}
+              label="Practice library"
+              description={
+                library.sections.length
+                  ? `${library.sections.filter((s) => !s.masteredAt).length} saved section${library.sections.filter((s) => !s.masteredAt).length === 1 ? '' : 's'} to work on`
+                  : 'The bars you save to come back to'
+              }
+              onClick={() => {
+                setSectionsReturnTo('library')
+                setView('sections')
+              }}
+            />
           </div>
 
           <div className="rehearsal-library-only">
@@ -785,6 +971,45 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
             </p>
             <NotationUploader onFileSelected={(file) => { markActive?.(); handleFileSelected(file) }} disabled={false} />
           </div>
+        </div>
+      )
+    }
+
+    if (view === 'sections') {
+      const toSong = sectionsReturnTo === 'detail' && notation
+      return (
+        <div className="vocal-tab">
+          <div className="vocal-tab__toolbar">
+            <button
+              type="button"
+              className="vocal-tab__back"
+              onClick={() => {
+                if (toSong) {
+                  setScoreModel(null) // the viewer renders the score again; the panels wait for it
+                  setView('detail')
+                  return
+                }
+                setView('library')
+              }}
+            >
+              {toSong ? `← ${notation.title}` : '← Songs'}
+            </button>
+            <span className="vocal-tab__song-title">Practice library</span>
+          </div>
+          <PracticeSectionLibrary
+            title={null}
+            sections={library.sections}
+            ready={library.ready}
+            offline={library.offline}
+            error={library.error}
+            signedIn={Boolean(userId && supabase)}
+            onOpen={(saved) => {
+              markActive?.()
+              openSavedSection(saved)
+            }}
+            onMaster={library.master}
+            onRemove={library.remove}
+          />
         </div>
       )
     }
@@ -953,7 +1178,15 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
       <div className="vocal-tab" data-practice-mode={viewingShared ? 'shared' : practiceMode}>
         <div className="vocal-tab__toolbar">
           <button type="button" className="vocal-tab__back" onClick={viewingShared ? closeShared : handleBack}>
-            {viewingShared ? '← Close' : returnTo === 'search' ? '← Search' : returnTo === 'learn' ? '← Learn' : '← Songs'}
+            {viewingShared
+              ? '← Close'
+              : returnTo === 'search'
+                ? '← Search'
+                : returnTo === 'learn'
+                  ? '← Learn'
+                  : returnTo === 'sections'
+                    ? '← Library'
+                    : '← Songs'}
           </button>
           <span className="vocal-tab__song-title">{notation?.title}</span>
           {notation && <span className="vocal-tab__format">{FORMAT_LABEL[notation.format]}</span>}
@@ -984,6 +1217,19 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                     }}
                   >
                     <CalendarDays size="1.1em" aria-hidden="true" /> Practice sessions
+                  </button>
+                )}
+                {!viewingShared && (
+                  <button
+                    type="button"
+                    className="vocal-tab__sessions-link"
+                    onClick={() => {
+                      playback.stop()
+                      setSectionsReturnTo('detail')
+                      setView('sections')
+                    }}
+                  >
+                    <Library size="1.1em" aria-hidden="true" /> Practice library
                   </button>
                 )}
                 <ExportButtons notation={exportable} scoreModel={scoreModel} disabled={!scoreModel} />
@@ -1045,6 +1291,11 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                 onReady={handleSheetReady}
                 onError={handleSheetError}
                 tempoFactor={tempo / 100}
+                bars={scoreModel?.bars}
+                selection={viewingShared ? null : passage}
+                selectable={Boolean(scoreModel) && !viewingShared && !transportBusy}
+                onBarTap={handleBarTap}
+                onBarDrag={handleBarDrag}
               />
               {/* The live pitch meter is portalled here while someone sings (RecordPanel). */}
               <div className="v-score-row__meter" ref={setMeterSlot} />
@@ -1098,6 +1349,32 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                 </div>
               )}
             </Sheet>
+            {scoreModel?.bars?.length > 0 && !viewingShared && (
+              <VocalPassagePicker
+                bars={scoreModel.bars}
+                selection={passage}
+                disabled={transportBusy}
+                onChange={setPassage}
+                canLoop={practiceMode === 'listen'}
+                saved={savedSelection}
+                onSave={sectionSong ? saveSelection : null}
+                saving={savingSelection}
+              />
+            )}
+            {passageNotice && <p className="v-passage__notice" role="status">{passageNotice}</p>}
+            {scoreModel && !viewingShared && songSections.length > 0 && (
+              <SavedSectionChips
+                sections={songSections}
+                selection={passage}
+                disabled={transportBusy}
+                onPick={(saved) => setPassage({ first: saved.first, last: saved.last, loop: practiceMode === 'listen' })}
+                onOpenLibrary={() => {
+                  playback.stop()
+                  setSectionsReturnTo('detail')
+                  setView('sections')
+                }}
+              />
+            )}
             {scoreModel && practiceMode === 'wait' ? (
               // Keyed by part so switching parts starts the mode fresh on the new line.
               <WaitModePlayer
@@ -1143,7 +1420,8 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                   startTime={passage?.start}
                   duration={passage?.end ?? playback.duration}
                   rate={playback.rate}
-                  onPlay={() => { markActive?.(); return playback.play() }}
+                  rangeLabel={passageLabel}
+                  onPlay={() => { markActive?.(); return playFromSelection() }}
                   onPause={playback.pause}
                   onStop={playback.stop}
                   onSeek={playback.seek}
@@ -1161,21 +1439,14 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                 onOpenAttempt={openTry}
               />
             )}
-            {scoreModel?.bars?.length > 0 && !viewingShared && (
-              <VocalPassagePicker bars={scoreModel.bars} selection={passage}
-                disabled={['playing', 'counting'].includes(playback.state)}
-                onChange={(next) => {
-                  playback.stop()
-                  playback.setLoop(null)
-                  setPassageNotice(null)
-                  setSelection(next ? { ...next, songKey: passageSongKey } : null)
-                }} />
-            )}
-            {passageNotice && <p role="status">{passageNotice}</p>}
             {scoreModel && practiceMode === 'listen' && !viewingShared && (
               <RecordPanel
                 key={`${selectedPart?.id}:${passage?.start}:${passage?.end}`}
                 passage={passage}
+                passageLabel={passageLabel}
+                onScored={handleScored}
+                spotActions={spotActions}
+                controlRef={recordControl}
                 scoreModel={scoreModel}
                 playback={playback}
                 sheetMusicRef={sheetMusicRef}

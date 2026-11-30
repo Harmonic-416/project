@@ -117,3 +117,35 @@
 }
 .take-summary__actions .record-panel__link:hover { background: var(--v-subtle); color: var(--v-text); }
 .take-summary__actions .share-attempt { order: -1; }
+
+/* Saving a spot to the practice library (change: add-vocal-segment-library). */
+.take-summary__spot-actions { display: inline-flex; flex-wrap: wrap; gap: var(--v-s2); margin-left: auto; }
+.take-summary__spot-actions .take-summary__hear { margin-left: 0; display: inline-flex; align-items: center; gap: 4px; }
+.take-summary__save:disabled { border-color: var(--v-good); background: var(--v-good-soft); color: var(--v-good-dark); cursor: default; }
+.take-summary__hear:focus-visible,
+.take-summary__link:focus-visible { outline: 3px solid color-mix(in srgb, var(--v-primary) 50%, transparent); outline-offset: 2px; }
+.take-summary__library { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-s2); margin: var(--v-s2) 0 0; color: var(--v-muted); font-size: 0.82rem; }
+.take-summary__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--v-primary-dark);
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.take-summary__passage {
+  display: inline-block;
+  margin-left: var(--v-s2);
+  padding: 1px 8px;
+  border-radius: var(--v-radius-pill);
+  background: var(--v-sky-soft);
+  color: var(--v-text);
+  font-size: 0.75rem;
+  font-weight: 800;
+  vertical-align: middle;
+}
+@media (max-width: 480px) {
+  .take-summary__spot { flex-wrap: wrap; }
+}

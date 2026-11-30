@@ -1,10 +1,10 @@
-import { passageNotes } from '../practice/vocalPassage.js'
+import { judgePassage, passageNotes } from '../practice/vocalPassage.js'
 import { useOnboardingBusy, usePracticeOnboarding } from '../../../ui/onboarding/useOnboarding.js'
 import { rememberSongBars, rememberSongLine } from '../practice/songBars.js'
 import { barAt } from '../practice/takeSummary.js'
 import { Download, Eraser } from 'lucide-react'
 import { Mic, Music } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import * as Tone from 'tone'
 import './RecordPanel.css'
@@ -22,7 +22,7 @@ import { gradeNote, median } from './pitchReading.js'
 import { createTroubleTracker, melodyLine, noteDistanceCents } from '../practice/practiceLogic.js'
 import { describeDynamics, summarizeDynamics } from '../audio/dynamics.js'
 import { sfx } from '../feedback/sfx.js'
-import { recordStars } from '../feedback/progress.js'
+import { recordActivity, recordStars } from '../feedback/progress.js'
 import TakeSummary from './TakeSummary.jsx'
 import { tapNote } from '../learn/usePlayback.js'
 import { summarizeTake } from '../practice/takeSummary.js'
@@ -57,8 +57,19 @@ const getTransportSeconds = () => (Tone.Transport.state === 'started' ? getScore
  * spots tracker judgeNotes runs at the end, so the live marks and the final
  * result always agree. Singers learn more from a graded staff after the
  * phrase than from watching a meter during it (docs/vocal-community-research.md).
+ *
+ * A selected passage (change: add-vocal-segment-library) is sung on its own:
+ * a bar is counted in, only its notes are judged and scored, and the take
+ * never stands in for the whole song — it gives the song card no stars, and
+ * history tells it apart (practice/practiceSession.js isPassageAttempt).
+ * `passageLabel` ("bars 5–8") names it on the Sing button. `onScored({
+ * passage, score })` hears every finished take (score 0–100, the share of
+ * notes that landed), so the practice library can count a take of a saved
+ * section; `spotActions` ({ isSaved(spot), save(spot) }) lets the take's
+ * trouble spots be saved to it. `controlRef.current.toggle()` starts or stops
+ * a take (the R key).
  */
-function RecordPanel({ scoreModel, passage, playback, sheetMusicRef, title, auth, supabase, shareSong, session = null, meterSlot = null, actionSlot = null }) {
+function RecordPanel({ scoreModel, passage, passageLabel = null, playback, sheetMusicRef, title, auth, supabase, shareSong, session = null, meterSlot = null, actionSlot = null, onScored = null, spotActions = null, controlRef = null }) {
   const melody = useMemo(
     () =>
       scoreModel
@@ -155,7 +166,8 @@ function RecordPanel({ scoreModel, passage, playback, sheetMusicRef, title, auth
     liveJudgeRef.current = { tracker: createTroubleTracker(passageNotes(judgedLine, passage)), cents: new Map() }
     playback.stop()
     if (!(await mic.start())) return
-    await playback.play({ repeat: false })
+    // Starting in the middle of the song, the singer needs the beat first.
+    await playback.play({ repeat: false, countIn: Boolean(passage) })
     setArmed(true)
   }, [clearNoteMarks, mic, overlay, playback, judgedLine, passage, startWithMicrophone])
 
@@ -164,13 +176,7 @@ function RecordPanel({ scoreModel, passage, playback, sheetMusicRef, title, auth
     const blob = await mic.stop()
     if (playback.state === 'counting' || playback.state === 'playing' || playback.state === 'paused') playback.stop()
     const sung = [...mic.getSamples()]
-    const judged = judgeNotes(sung, scoreModel.notes)
-    const line = passageNotes(judgedLine, passage)
-    judged.hit = passageNotes(judged.hit, passage)
-    judged.missed = passageNotes(judged.missed, passage)
-    judged.total = line.length
-    const inPassage = new Set(line.map((note) => note.index))
-    judged.verdicts = judged.verdicts.map((verdict, index) => inPassage.has(judgedLine[index]?.index) ? verdict : null)
+    const { line, ...judged } = judgePassage(judgeNotes(sung, scoreModel.notes), judgedLine, passage)
     // The final word: re-grade every note (the live pass hasn't closed the last ones yet).
     overlay.clearBadges()
     const hits = new Set(judged.hit.map((note) => note.index))
@@ -183,14 +189,14 @@ function RecordPanel({ scoreModel, passage, playback, sheetMusicRef, title, auth
     line.forEach((note, index) => {
       if (centsByScoreIndex.has(note.index)) centsByNote.set(index, centsByScoreIndex.get(note.index))
     })
-    setTake(
-      summarizeTake({
-        line,
-        hits: new Set(line.flatMap((note, i) => (hits.has(note.index) ? [i] : []))),
-        centsByNote,
-        bars: scoreModel.bars ?? [],
-      }),
-    )
+    const summary = summarizeTake({
+      line,
+      hits: new Set(line.flatMap((note, i) => (hits.has(note.index) ? [i] : []))),
+      centsByNote,
+      bars: scoreModel.bars ?? [],
+    })
+    setTake(summary)
+    if (summary.total) onScored?.({ passage, score: summary.ratio * 100 })
     liveJudgeRef.current = null
     setRecording(blob)
     const frames = timingFrames.current
@@ -200,7 +206,7 @@ function RecordPanel({ scoreModel, passage, playback, sheetMusicRef, title, auth
     setSamples(sung)
     setNotes(judged)
     setResult(scoreAttempt(sung, passageNotes(melody, passage)))
-  }, [melody, mic, passage, playback, scoreModel, overlay, judgedLine, gradeOnStaff, shareSong?.shift])
+  }, [melody, mic, passage, playback, scoreModel, overlay, judgedLine, gradeOnStaff, shareSong?.shift, onScored])
 
   // Playback reaching the end (or Stop) ends the attempt. Deferred a tick so
   // the state updates in finishAttempt don't cascade inside this effect.
@@ -225,19 +231,35 @@ function RecordPanel({ scoreModel, passage, playback, sheetMusicRef, title, auth
 
   // A scored take: the finish sound ("perfect" only for every note) and its stars, best kept per
   // song title — the key the song cards read (SongCardMeta) before a file is opened.
+  // A passage's take isn't the song: three stars for two bars would put three stars on the song card.
   const songKey = title
+  const wholeSong = !passage
   useEffect(() => {
     if (!take) return
     if (take.ratio >= 1) sfx.perfect()
     else sfx.complete()
-    recordStars(`song:${songKey}`, take.stars)
-  }, [take, songKey])
+    if (wholeSong) recordStars(`song:${songKey}`, take.stars)
+    else recordActivity()
+  }, [take, songKey, wholeSong])
 
   const live = mic.current
   const liveTarget = live ? findActiveNote(melody, live.time) : null
   const liveCents = live && liveTarget ? centsOff(live.midi, liveTarget.midi) : null
   const liveVerdict = liveCents === null ? 'rest' : classifyCents(liveCents)
   const listening = mic.status === 'listening'
+
+  // The R key (VocalTab): the same as pressing Sing, or Stop while singing.
+  useImperativeHandle(
+    controlRef,
+    () => ({
+      listening: mic.status === 'listening',
+      toggle: () => {
+        if (mic.status === 'listening') finishAttempt()
+        else if (scoreModel && mic.status !== 'requesting') startAttempt()
+      },
+    }),
+    [mic.status, scoreModel, finishAttempt, startAttempt],
+  )
 
   const actionButton = listening ? (
     <button type="button" className="record-panel__button record-panel__button--stop" onClick={finishAttempt}>
@@ -249,9 +271,20 @@ function RecordPanel({ scoreModel, passage, playback, sheetMusicRef, title, auth
       className="record-panel__button"
       disabled={!scoreModel || mic.status === 'requesting'}
       onClick={startAttempt}
-      title="Plays the song and listens: you get a score at the end"
+      title={
+        passage
+          ? `Counts in a bar, plays ${passageLabel ?? 'the selected bars'} and listens: you get a score for those bars (R)`
+          : 'Plays the song and listens: you get a score at the end (R)'
+      }
     >
-      {mic.status === 'requesting' ? 'Starting mic…' : <><Mic size="1.1em" aria-hidden="true" /> {passage && result ? 'Retry passage' : 'Sing'}</>}
+      {mic.status === 'requesting' ? (
+        'Starting mic…'
+      ) : (
+        <>
+          <Mic size="1.1em" aria-hidden="true" /> {passage && result ? 'Retry' : 'Sing'}
+          {passage && <span className="record-panel__range"> {passageLabel ?? 'passage'}</span>}
+        </>
+      )}
     </button>
   )
   // The pitch to start on, before singing: the first note of the part, held long enough to find.
@@ -314,6 +347,8 @@ function RecordPanel({ scoreModel, passage, playback, sheetMusicRef, title, auth
           accuracy={result.accuracy}
           octaveAccuracy={result.octaveAgnosticAccuracy ?? null}
           dynamicsLine={dynamicsLine}
+          passageLabel={passage ? passageLabel : null}
+          spotActions={spotActions}
           onLoop={(spot) => {
             playback.stop()
             playback.setLoop({ start: spot.time, end: spot.endTime ?? playback.duration, label: spot.label })
