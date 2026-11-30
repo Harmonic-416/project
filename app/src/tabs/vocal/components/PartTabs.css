@@ -1,0 +1,33 @@
+/* Auditioning from the part tabs (PartTabs.jsx); the tabs themselves are styled in PracticeModes.css. */
+
+/* Press-and-hold auditions on touch, so no text selection or callout menu. */
+.part-tabs__tab--auditionable {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* A part being heard: a teal ring and a dot, the playhead's colour. */
+.part-tabs__tab--heard {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: #128789;
+  box-shadow: inset 0 0 0 1px #128789;
+  background: #eaf5f5;
+}
+
+.part-tabs__tab--heard[aria-selected='true'] {
+  background: #128789;
+  box-shadow: inset 0 0 0 1px #ffffff, 0 0 0 1px #128789;
+}
+
+.part-tabs__sound {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #128789;
+}
+
+.part-tabs__tab--heard[aria-selected='true'] .part-tabs__sound { background: #ffffff; }

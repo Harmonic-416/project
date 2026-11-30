@@ -1,0 +1,18 @@
+/* The arranger agent's note under "Arranged for …" (VocalTab.css's .vocal-tab__arranged box). */
+.agent-notice__sentence {
+  margin: 0;
+}
+
+.agent-notice__spots {
+  margin-top: 6px;
+}
+
+.agent-notice__spots summary {
+  cursor: pointer;
+  color: #128789;
+}
+
+.agent-notice__spots ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}

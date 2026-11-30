@@ -13,6 +13,7 @@ import TroubleSpotsPlayer from './components/TroubleSpotsPlayer.jsx'
 import ExportButtons from './components/ExportButtons.jsx'
 import RecordPanel from './components/RecordPanel.jsx'
 import ArrangePanel from './components/ArrangePanel.jsx'
+import AgentNotice from './components/AgentNotice.jsx'
 import MetronomeControl from '../../audio/metronome/MetronomeControl.jsx'
 import { useMetronomeSettings } from '../../audio/metronome/useMetronomeSettings.js'
 import TempoControl from '../../audio/tempo/TempoControl.jsx'
@@ -21,8 +22,13 @@ import SharedAttemptGate from './components/SharedAttemptGate.jsx'
 import SharedAttemptPanel from './components/SharedAttemptPanel.jsx'
 import { loadNotation } from './notation/loadNotation.js'
 import { useMidiPlayback } from './playback/useMidiPlayback.js'
+import { useAudition } from './playback/useAudition.js'
+import { useScoreKeys } from './playback/useScoreKeys.js'
+import { scoreHint } from './playback/audition.js'
 import { melodyLine, scheduleFor } from './practice/practiceLogic.js'
+import { barsLabel } from './practice/replayLibrary.js'
 import { extractPart, listParts, partOnTop } from './notation/partFilter.js'
+import { barAt } from './notation/scoreModel.js'
 import { songLibrary } from './songs/songLibrary.js'
 import { fetchCatalogSong, fetchCloudNotation } from './songs/cloudLibrary.js'
 import { fingerprintBytes } from './share/sharedAttempt.js'
@@ -36,6 +42,7 @@ const NO_SCHEDULE = []
 const NO_TIMESTAMPS = []
 const NO_BEATS = []
 const OTHER_PART_CLASS = 'practice-note--other-part'
+const START_CLASS = 'practice-note--start'
 
 // This tab covers notation (MIDI / MusicXML / MXL) -> sheet music -> synced
 // playback, export, the online catalog (Supabase, via the shared backend
@@ -165,6 +172,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
         shift: result.shift,
         video: result.video,
         lyrics: result.lyricsSource ?? null,
+        agent: result.agent ?? null, // the arranger agent's report (arrange/agent/report.js), for AgentNotice
       })
     },
     [loadFromArrayBuffer],
@@ -331,6 +339,17 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
     rate: tempo / 100,
   })
 
+  // Shift-click (long press on touch) a note or a part's tab to hear that part from there,
+  // MuseScore style, without changing the part you practise (playback/useAudition.js).
+  const audition = useAudition({
+    sheetMusicRef,
+    scoreModel,
+    parts,
+    sourceXml: notation?.content,
+    rate: tempo / 100,
+    busy: playback.state === 'playing' || playback.state === 'counting',
+  })
+
   const melody = useMemo(() => (scoreModel ? melodyLine(scoreModel.notes) : []), [scoreModel])
 
   // With all parts on screen, fade every note but the selected part's.
@@ -342,6 +361,70 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
     })
     return () => viewer.clearMarks(OTHER_PART_CLASS)
   }, [scoreModel, otherPartNotes])
+
+  // Click a note to start from it: the playhead jumps there, the note lights up,
+  // and Play / Sing begin at that bar (Stop comes back to it). Listen mode only.
+  const pickable = practiceMode === 'listen' && shared?.phase !== 'open'
+  const { start: startTime, setStart, clearStart } = playback
+  const idleForPick = playback.state === 'idle' || playback.state === 'stopped' || playback.state === 'paused'
+  const handleNoteClick = useCallback(
+    (noteIndex) => {
+      const note = scoreModel?.notes[noteIndex]
+      if (!note || !idleForPick) return
+      audition.stop()
+      setStart(note.time)
+      audition.blip(noteIndex) // the clicked note sounds, as in MuseScore
+    },
+    [scoreModel, idleForPick, setStart, audition],
+  )
+
+  useEffect(() => {
+    if (!pickable) clearStart()
+  }, [pickable, clearStart])
+
+  useEffect(() => {
+    const viewer = sheetMusicRef.current
+    if (!viewer || !scoreModel || !pickable || startTime <= 0) return undefined
+    const here = scoreModel.notes.filter((n) => Math.abs(n.time - startTime) < 1e-6)
+    const own = here.filter((n) => n.partIndex === 0)
+    ;(own.length ? own : here).forEach((n) => viewer.markNote(scoreModel.notes.indexOf(n), START_CLASS))
+    return () => viewer.clearMarks(START_CLASS)
+  }, [scoreModel, pickable, startTime])
+
+  // A range (playback.end, set from the replay library's spots) reads "Bars 12–14" instead.
+  const endTime = playback.end
+  const startLabel = !pickable || !scoreModel
+    ? null
+    : endTime !== null
+      ? barsLabel(barAt(scoreModel.measureTimes, startTime), barAt(scoreModel.measureTimes, endTime - 1e-3))
+      : startTime > 0
+        ? `Starting at bar ${barAt(scoreModel.measureTimes, startTime)}`
+        : null
+
+  // Auditioning is for Listen mode, while the main playback isn't running.
+  const canAudition = practiceMode === 'listen' && idleForPick && Boolean(scoreModel)
+  const touchScreen = typeof window !== 'undefined' && window.matchMedia?.('(hover: none) and (pointer: coarse)').matches
+  const scoreClickHint = canAudition ? scoreHint({ pickable, multiPart, touch: touchScreen }) : null
+  const handlePlay = useCallback(() => {
+    audition.stop()
+    return playback.play()
+  }, [audition, playback])
+  const handleStop = useCallback(() => {
+    audition.stop()
+    playback.stop()
+  }, [audition, playback])
+  // Space plays / pauses, ← / → move the start point a note (Listen mode).
+  useScoreKeys({
+    enabled: view === 'detail' && practiceMode === 'listen' && Boolean(scoreModel),
+    scoreModel,
+    playing: playback.state === 'playing' || playback.state === 'counting',
+    start: startTime,
+    auditioning: audition.active,
+    onPlay: handlePlay,
+    onPause: playback.pause,
+    onStopAudition: audition.stop,
+    onStep: pickable && idleForPick ? (time, noteIndex) => (noteIndex >= 0 ? handleNoteClick(noteIndex) : setStart(0)) : null,
+  })
 
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -522,15 +605,24 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
           what’s off.
         </p>
       )}
+      {notation && arrangement?.agent && <AgentNotice agent={arrangement.agent} />}
 
       {notation && (
         <>
-          <PartTabs parts={parts} selected={selectedPart?.id} onSelect={handlePartChange} />
+          <PartTabs
+            parts={parts}
+            selected={selectedPart?.id}
+            onSelect={handlePartChange}
+            audible={audition.audible}
+            onAudition={canAudition ? audition.auditionPart : undefined}
+          />
           <SheetMusicViewer
             ref={sheetMusicRef}
             content={viewerContent}
             onReady={handleSheetReady}
             onError={handleSheetError}
+            onNoteClick={pickable && idleForPick ? handleNoteClick : undefined}
+            onAudition={canAudition ? audition.auditionScore : undefined}
             tempoFactor={tempo / 100}
           />
           {!viewingShared && (
@@ -573,10 +665,14 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
               position={playback.position}
               duration={playback.duration}
               rate={playback.rate}
-              onPlay={playback.play}
+              onPlay={handlePlay}
               onPause={playback.pause}
-              onStop={playback.stop}
+              onStop={handleStop}
               onSeek={playback.seek}
+              startLabel={startLabel}
+              onClearStart={() => playback.setStart(0)}
+              audition={audition.active ? { label: audition.label, onStop: audition.stop } : null}
+              hint={scoreClickHint}
               disabled={!scoreModel}
             />
           )}

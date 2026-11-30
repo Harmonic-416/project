@@ -1,32 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { VOICINGS, arrangeSong, bestShift, blockChord, estimateKey, harmonySegments, heardWithTune, leadLine, reach, songChords, songScale, sungByBeat, tidy } from '../src/tabs/vocal/arrange/arrange.js'
-import { chordId } from '../src/tabs/guitar/song/transcribe/chords.js'
 import { partXml } from '../src/tabs/guitar/song/transcribe/scoreXml.js'
 import { listParts } from '../src/tabs/vocal/notation/partFilter.js'
-
-const note = (start, duration, pitch, amplitude = 0.6) => ({ startTimeSeconds: start, durationSeconds: duration, pitchMidi: pitch, amplitude })
-const chord = (root, kind = 'major') => ({ root, kind, id: chordId(root, kind) })
-const C = chord(0)
-const F = chord(5)
-const G = chord(7)
-const TONES = { major: [0, 4, 7], minor: [0, 3, 7], 7: [0, 4, 7, 10] }
-
-// "Twinkle, Twinkle" in C, a beat (0.5 s at 120 BPM) a note, the last of each phrase held two beats.
-const TWINKLE = [60, 60, 67, 67, 69, 69, 67, null, 65, 65, 64, 64, 62, 62, 60, null]
-const TWINKLE_CHORDS = [C, C, C, C, F, F, C, C, F, F, C, C, G, G, C, C]
-
-function twinkle({ transpose = 0 } = {}) {
-  const notes = []
-  TWINKLE.forEach((pitch, i) => {
-    if (pitch === null) return
-    const held = TWINKLE[i + 1] === null
-    notes.push(note(1 + i * 0.5, held ? 0.95 : 0.45, pitch + transpose))
-  })
-  // Two bars of intro, then the tune; the chords run on beats 0 … from the first beat.
-  const beats = Array.from({ length: 28 }, (_, i) => -1 + i * 0.5)
-  const chords = [C, C, C, C, ...TWINKLE_CHORDS, C, C, C, C, C, C, C, C].map((c) => (c ? chord((c.root + transpose + 12) % 12, c.kind) : null))
-  return { notes, chords, bars: { beats, beatsPerBar: 4, firstDownbeat: 0 } }
-}
+import { C, F, G, TONES, TWINKLE, checkArrangement, chord, note, twinkle } from './agentFixtures.js'
 
 describe('the lead line', () => {
   it('keeps one note at a time: no overtones, the stronger of two voices', () => {
@@ -126,44 +102,8 @@ describe('arranging a song', () => {
     it(`writes ${voicing.toUpperCase()} with the tune in ${VOICINGS[voicing].voices[melodyPart].name}`, () => {
       const song = twinkle()
       const result = arrangeSong(song, { voicing, melodyPart, title: 'Twinkle & Co' })
-      const { voices } = VOICINGS[voicing]
-      expect(result.parts.map((p) => p.name)).toEqual(voices.map((v) => v.name))
-      expect(result.melodyPart).toBe(melodyPart)
-
-      // The tune, whole, in its part's range.
-      const tune = result.parts[melodyPart].events
-      expect(tune).toHaveLength(14)
-      for (const e of tune) expect(e.midi).toBeGreaterThanOrEqual(voices[melodyPart].low - 2)
-      expect(tune.map((e) => e.midi - result.shift)).toEqual(TWINKLE.filter((p) => p !== null))
-
-      const perBar = 16
-      const bassOnRoot = []
-      for (let slot = 0; slot < result.measures * perBar; slot += 2) {
-        const sung = result.parts.map((p) => sungAt(p, slot))
-        if (sung.every((p) => p === null)) continue
-        const chordNow = song.chords[Math.floor(slot / 4)] // bar 1 is a bar before the tune
-        expect(chordNow).toBeTruthy()
-        const tones = TONES[chordNow.kind].map((i) => (chordNow.root + i + result.shift + 120) % 12)
-        result.parts.forEach((part, v) => {
-          const p = sung[v]
-          if (p === null) return
-          expect(p).toBeGreaterThanOrEqual(voices[v].low - (v === melodyPart ? 3 : 0))
-          expect(p).toBeLessThanOrEqual(voices[v].high + (v === melodyPart ? 3 : 0))
-          if (v !== melodyPart) expect(tones, `${part.name} at ${slot}`).toContain(p % 12)
-        })
-        // Top to bottom, never crossing.
-        const heard = sung.filter((p) => p !== null)
-        for (let i = 1; i < heard.length; i += 1) expect(heard[i], `slot ${slot}`).toBeLessThan(heard[i - 1])
-        if (sung.at(-1) !== null) bassOnRoot.push(sung.at(-1) % 12 === tones[0])
-      }
-      // Mostly on the root; an inversion where the third would otherwise be missing.
-      expect(bassOnRoot.filter(Boolean).length / bassOnRoot.length).toBeGreaterThanOrEqual(0.7)
-
-      // A score the Vocal tab can open, a part per voice.
-      expect(listParts(result.musicXml).map((p) => p.name)).toEqual(voices.map((v) => v.name))
+      checkArrangement(result, song, { voicing, melodyPart })
       expect(result.musicXml).toContain('<work-title>Twinkle &amp; Co</work-title>')
-      expect(result.musicXml).toContain('<sign>F</sign><line>4</line>')
-      expect(result.musicXml).toContain('<harmony>')
     })
   }
 

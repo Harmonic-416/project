@@ -22,6 +22,15 @@ The system SHALL turn a recording of a song into a new arrangement for voices â€
 - **AND** no audio is kept on the server or sent to the user
 - **AND** the sung words are written under the notes, the published lyrics when they can be found
 
+#### Scenario: The melody and chords are checked before the parts are written
+- **WHEN** the arranger worker arranges a song with its agent turned on
+- **THEN** a model's proposed fixes to the heard melody and its words are used only when deterministic checks on the result pass, and the melody is then fixed
+- **AND** the chords are chosen among those heard so that they agree with that melody, and checked the same way
+- **AND** the parts are written from the checked melody and chords by the same voicing rules
+- **AND** when a check can't be passed, or the model is unavailable or too slow, the plain arrangement is written instead
+- **AND** the arrangement says what was checked and lists the spots worth listening to
+- **AND** no audio, title, artist or video is sent to the model
+
 #### Scenario: Others can't queue server jobs
 - **WHEN** a user not on the arranger list asks the server for an arrangement
 - **THEN** the request is refused and the user is told to choose the audio file instead

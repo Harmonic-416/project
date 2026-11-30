@@ -3,6 +3,7 @@ import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import { arrangeAudio } from '../../app/src/tabs/vocal/arrange/pipeline.js'
+import { agentHooks } from './agent/client.js'
 import { MAX_SECONDS, decodeFile, downloadAudio, toModelRate, videoInfo } from './audio.js'
 import { loadModels } from './models.js'
 import { lyricsFor } from './songLyrics.js'
@@ -17,7 +18,8 @@ import { lyricsFor } from './songLyrics.js'
  *
  * Environment: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (the worker writes
  * what users may not), and optionally WORKER_NAME, CACHE_DIR, YT_DLP,
- * FFMPEG, POLL_SECONDS.
+ * FFMPEG, POLL_SECONDS; ARRANGER_AGENT=1 with ANTHROPIC_API_KEY turns on
+ * the arranger agent (agent/client.js, README "Agent").
  */
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env
@@ -55,7 +57,7 @@ function reporter(id) {
   }
 }
 
-async function arrange(job, models) {
+async function arrange(job, models, agent) {
   const report = reporter(job.id)
   const work = mkdtempSync(join(tmpdir(), 'arranger-'))
   try {
@@ -91,6 +93,7 @@ async function arrange(job, models) {
       keepKey: job.keep_key,
       title: info.title,
       lyrics: lyrics.hear,
+      agent,
       onProgress: ({ label, value }) => report({ label, value: FETCH_SHARE + (1 - FETCH_SHARE) * value }),
     })
 
@@ -112,6 +115,7 @@ async function arrange(job, models) {
         bpm: Math.round(result.bpm),
         measures: result.measures,
         lyrics: result.lyrics ? lyrics.source() : null,
+        ...(result.agent ? { agent: result.agent } : {}),
       },
     })
     log(`[${job.id}] done: ${info.title} → ${path}`)
@@ -129,6 +133,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 
 const models = await loadModels({ cacheDir: CACHE_DIR })
+const agent = await agentHooks({ log })
 // Jobs this worker was running when it last stopped go back in the queue.
 {
   const { data } = await supabase.from('arrangement_job').update({ status: 'queued', stage: null, progress: 0 }).eq('status', 'running').eq('worker', WORKER).select('id')
@@ -151,7 +156,7 @@ while (!stopping) {
   log(`[${job.id}] ${job.youtube_id} (${job.voicing}) for ${job.user_id}`)
   const started = Date.now()
   try {
-    await arrange(job, models)
+    await arrange(job, models, agent)
   } catch (err) {
     log(`[${job.id}] failed:`, err)
     const message = err instanceof UserError || err.message === 'No singing was heard in this recording.' ? err.message : 'Something went wrong while arranging. Try again, or upload the audio instead.'

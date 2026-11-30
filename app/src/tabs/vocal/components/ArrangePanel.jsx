@@ -29,7 +29,7 @@ const STATUS_LABEL = { queued: 'Waiting for the server', running: 'Arranging', d
  *     which fetches the audio from YouTube. Its progress shows here, and
  *     recent ones are listed, so the page can be left and come back to.
  * `onArranged(result)` gets the pipeline's result, or a finished job's
- * ({ musicXml, title, voicing, melodyPartName, key, shift }), with
+ * ({ musicXml, title, voicing, melodyPartName, key, shift, agent }), with
  * `video` (the link's { id, url, title } or null).
  */
 function ArrangePanel({ onArranged, auth, supabase }) {
@@ -90,6 +90,7 @@ function ArrangePanel({ onArranged, auth, supabase }) {
         key: { name: s.key ?? '' },
         shift: s.shift ?? 0,
         lyricsSource: s.lyrics ?? null,
+        agent: s.agent ?? null, // the arranger agent's report (worker with ARRANGER_AGENT=1), for AgentNotice
         video: { id: job.youtube_id, url: `https://www.youtube.com/watch?v=${job.youtube_id}`, title: job.title },
       })
     } catch (err) {

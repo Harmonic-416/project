@@ -19,6 +19,10 @@ import { arrangeSong } from './arrange.js'
  *             (chords.js); the whole song, not the band alone, so an a
  *             cappella recording has chords too
  *   beats     Beat This! on the whole song (beats.js)
+ *   melody_check, harmony_check
+ *             with the worker's arranger agent only (`agent`): the tune,
+ *             then the chords, checked and fixed by a model through
+ *             deterministic gates (agent/orchestrate.js)
  *   arrange   the tune and the chords → the parts (arrange.js)
  *
  * The models are the Guitar tab's transcription models, loaded only when
@@ -28,11 +32,14 @@ import { arrangeSong } from './arrange.js'
 // Each stage's share of the progress bar on the CPU (`weight`) and on a graphics card (`gpuWeight`).
 export const STAGES = [
   { id: 'decode', label: 'Reading the audio', weight: 0.03, gpuWeight: 0.06 },
-  { id: 'isolate', label: 'Isolating the singer', weight: 0.5, gpuWeight: 0.36 },
+  { id: 'isolate', label: 'Isolating the singer', weight: 0.43, gpuWeight: 0.3 },
   { id: 'melody', label: 'Listening to the melody', weight: 0.15, gpuWeight: 0.2 },
   { id: 'words', label: 'Listening for the words', weight: 0.08, gpuWeight: 0.1 },
   { id: 'harmony', label: 'Listening for the chords', weight: 0.15, gpuWeight: 0.2 },
   { id: 'beats', label: 'Finding the beat', weight: 0.06, gpuWeight: 0.04 },
+  // Only with the arranger agent (the worker, ARRANGER_AGENT=1): agent/orchestrate.js.
+  { id: 'melody_check', label: 'Checking the melody', weight: 0.04, gpuWeight: 0.03 },
+  { id: 'harmony_check', label: 'Checking the chords', weight: 0.03, gpuWeight: 0.03 },
   { id: 'arrange', label: 'Writing the parts', weight: 0.02, gpuWeight: 0.02 },
 ]
 
@@ -95,10 +102,13 @@ export async function arrangeFile(file, { onProgress, signal, title, ...options 
  * (`value` the whole job's 0 … 1), `signal` (an AbortSignal) and
  * `onAnalysis({ notes, chords, bars, words, profiles })` (what the models
  * heard, before the parts are written: the worker saves it to try the
- * arranger again without the models). Returns arrangeSong's result with
- * `title`; throws when no singing is heard.
+ * arranger again without the models). `agent` (optional, the worker's:
+ * worker/arranger/agent/client.js's hooks) checks the tune and the chords
+ * before the parts are written (agent/orchestrate.js), adding `agent` to
+ * the result; without it the path is the plain arranger's. Returns
+ * arrangeSong's result with `title`; throws when no singing is heard.
  */
-export async function arrangeAudio({ left, right, song }, { toModelRate, models = {}, lyrics = null, gpu = false, onProgress, onAnalysis = null, signal, title = 'Recording', ...options } = {}) {
+export async function arrangeAudio({ left, right, song }, { toModelRate, models = {}, lyrics = null, agent = null, gpu = false, onProgress, onAnalysis = null, signal, title = 'Recording', ...options } = {}) {
   let device = gpu ? 'gpu' : 'cpu'
   const share = (s) => (gpu ? s.gpuWeight : s.weight)
   let done = 0
@@ -142,11 +152,16 @@ export async function arrangeAudio({ left, right, song }, { toModelRate, models 
   const { trackBeats } = await import('../../guitar/song/transcribe/beats.js')
   const bars = await trackBeats(song, { onProgress: stage('beats'), signal, ...(runtime ? { runtime, model: beatModel } : {}) })
 
-  stage('arrange')
+  if (!agent) stage('arrange') // with the agent, its checks come first (orchestrate.js reports the stages)
   const profiles = bars.beats.length ? beatChroma(frames, basicPitch.frameTime, bars.beats) : []
   const chords = profiles.length ? recognizeChords(profiles, bars) : []
   onAnalysis?.({ notes, chords, bars, words, profiles })
-  const result = arrangeSong({ notes, chords, bars, words, profiles }, { ...options, title })
+  const analysis = { notes, chords, bars, words, profiles }
+  let result
+  if (agent) {
+    const { arrangeWithAgent } = await import('./agent/orchestrate.js')
+    result = await arrangeWithAgent(analysis, { ...options, title, agent, sendWords: agent.sendWords ?? true, onStage: (id) => stage(id) })
+  } else result = arrangeSong(analysis, { ...options, title })
   if (!result) throw new Error('No singing was heard in this recording.')
   onProgress?.({ stage: 'arrange', label: STAGES.at(-1).label, value: 1, device })
   return { ...result, title }

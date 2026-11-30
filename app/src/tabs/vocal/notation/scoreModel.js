@@ -114,9 +114,22 @@ export function extractScoreModel(osmd, { sourceNotes } = {}) {
     playbackSchedule,
     cursorTimestamps,
     beats: beatsFromMeasures(measures),
+    measureTimes: measures.map((m) => m.time), // when each bar starts, for "bar N" labels
     startBpm: measures[0]?.bpm ?? defaultBpm, // the written tempo at the start, for the tempo readout
     duration,
     bpm: cursorTimestamps.length ? (iterator.CurrentBpm > 0 ? prevBpm : defaultBpm) : defaultBpm,
     partNames: instruments.map((i) => i.Name),
+    // The MusicXML part id of each rendered part (partIndex -> id), matching listParts() /
+    // PartTabs, so a click on the score can name the part however the parts are arranged.
+    partIds: instruments.map((i) => i.IdString ?? null),
   }
+}
+
+/** The 1-based bar a score time falls in (counting a pickup bar as bar 1). */
+export function barAt(measureTimes, time) {
+  let bar = 1
+  measureTimes.forEach((start, i) => {
+    if (start <= time + 1e-6) bar = i + 1
+  })
+  return bar
 }

@@ -57,6 +57,116 @@ Whisper's words are used as heard; if lyrics fail altogether the
 arrangement is still written, without words. The job's `summary.lyrics`
 says which ('official', 'heard' or null). Whisper adds ~40 s a song.
 
+## Agent
+
+Off by default. With `ARRANGER_AGENT=1` and `ANTHROPIC_API_KEY` in
+`~/.config/harmonic-arranger.env`, two model calls check the arrangement
+before the parts are written (design:
+`openspec/changes/add-vocal-arranger/agent-design.md`):
+
+1. **Melody** (`claude-opus-5-5`, effort high): the heard tune and its
+   words, as a draft on the beat grid, with what the transcriber doubted.
+   The model may only propose bounded edits (octave shifts, ±2-semitone
+   pitch fixes, merges, splits, drops, small retimes, syllable moves; no
+   new notes); `app/src/tabs/vocal/arrange/agent/` applies them and checks
+   the result (range, leaps, scale, edit budget, every word's syllables in
+   order). Up to three tries with the failures fed back, then the plain
+   tune.
+2. **Chords** (`claude-sonnet-5-5`, effort medium): with the checked tune
+   fixed, it picks among the recogniser's top chords per half-bar so the
+   chords agree with the tune, and names the key; checked the same way
+   (a held melody note is always a chord tone, few off-list or borrowed
+   chords), else the plain chords.
+
+The parts are then written as before. Any missing key, API error, refusal
+or timeout falls back to the plain arrangement for that stage; the job
+never fails because of the agent. Timeouts: 90 s a request
+(`AGENT_CALL_MS`), 190 s an answer (a cut-off answer is asked for once
+more, shorter), 4 min a stage; a request the stage stopped waiting for is
+aborted. The job's `summary.agent` says what was checked and changed, the
+spots it was unsure of, why a stage fell back (`reason`, `error`,
+`failures`), and the tokens each request used (`usage.calls`).
+`agent/client.js` is the only file that calls the API; it also logs each
+request (model, tokens, seconds, stop reason) to the worker log.
+
+What is sent: MIDI note numbers and grid positions, chord names and fit
+scores, the scale, bar count and tempo, and the aligned lyric words (set
+`AGENT_SEND_WORDS=0` to keep the words back; syllables are then placed by
+`lyrics.js` as before). Never the audio, the title, the artist or the
+video. Other settings: `AGENT_MELODY_MODEL`, `AGENT_HARMONY_MODEL`,
+`AGENT_FALLBACKS=0` (no server-side fallback model on a refusal),
+`AGENT_CALL_MS`. Cost, estimated from prompt sizes (not yet measured on a
+real song): a 3-minute song (~300 notes, ~80 bars) sends ~55 k characters
+to the melody model and ~50 k to the chord model (~15–20 k tokens each),
+so ≈ $0.2–0.4 a song at the first attempt, up to ~$1 if every stage
+needs all three; `usage.calls` gives the real numbers.
+
+### Recording a song and tuning the prompts
+
+Everything after step 2 is offline and free. From `worker/arranger/`,
+with the key in the environment (`set -a; . ~/.config/harmonic-arranger.env;
+set +a`, or `export ANTHROPIC_API_KEY=…`):
+
+```bash
+SONG=fixtures/<song>            # git-ignored: fixtures hold the song's lyrics
+mkdir -p $SONG
+
+# 1. Hear the song once (the models, ~2 min) and save what they heard; no agent yet.
+ARRANGER_AGENT=0 ANALYSIS=$SONG/analysis.json npm run once -- <YouTube id | audio file> $SONG/baseline.musicxml solo_ttbb
+
+# 2. The agent, live, saving every prompt and answer (melody.1.json, harmony.1.json, …).
+AGENT_RECORD=$SONG AGENT_REPORT=$SONG/report.json npm run replay -- $SONG/analysis.json $SONG/agent.musicxml solo_ttbb --agent
+
+# 3. Offline, as often as you like: the same run from the recording, every half-bar's chords listed.
+npm run replay -- $SONG/analysis.json $SONG/agent.musicxml solo_ttbb --agent=$SONG --all-chords
+(cd ../../app && AGENT_FIXTURES=../worker/arranger/$SONG npx vitest run tests/realSongAgent.test.js)
+```
+
+`replay` prints what the agent did against the plain arranger: every
+melody edit (where, which note as it was, what, why), the refused edits
+and gate failures of a stage that fell back, the spots it was unsure of,
+and the chords half-bar by half-bar — `Chords: verified …; N of M
+half-bars differ from the baseline`, then baseline beside agent for each
+changed half-bar (`--all-chords`: every one), with the evidence and
+reason. To hear the difference, upload `baseline.musicxml` and
+`agent.musicxml` in the Vocal tab. `report.json` is what the job would
+store as `summary.agent`.
+
+`realSongAgent.test.js` checks the recording replays against today's
+prompts, both gates pass, the parts have no voice out of range or
+crossing (in `AGENT_VOICING`, default ttbb), and each gate passed at the
+first attempt. Until it does:
+
+1. read the `[code]` failures `replay` printed (the retry's prompt, with
+   the feedback, is in `melody.2.json` / `harmony.2.json`);
+2. change the system prompts in `app/src/tabs/vocal/arrange/agent/prompts.js`
+   (or a bound in `schema.js` / a check in `verifyMelody.js` /
+   `verifyHarmony.js`, if the model was right and the gate wrong — with a
+   test in `melodyGate` / `harmonyGate` / `agentHardSong`);
+3. `rm $SONG/melody.*.json $SONG/harmony.*.json` and run step 2 again
+   (an old recording replayed against a changed prompt prints "recorded
+   for a different prompt", and the test's first check fails);
+4. when it passes, update the prompt snapshot (`cd ../../app && npx vitest
+   run tests/agentOrchestrate.test.js -u`) and commit the code, never
+   `fixtures/`.
+
+### Turning it on for the worker
+
+On the worker's machine, from the repo with this code checked out:
+
+```bash
+npm --prefix worker/arranger install --no-audit --no-fund   # @anthropic-ai/sdk
+cat >> ~/.config/harmonic-arranger.env <<'ENV'
+ARRANGER_AGENT=1
+ANTHROPIC_API_KEY=<key>
+ENV
+worker/arranger/run.sh                                       # restarts the tmux session
+grep 'agent:' ~/.local/state/harmonic-arranger.log | tail -1  # agent: on (claude-opus-5-5 for the melody, claude-sonnet-5-5 for the chords)
+```
+
+Queue one link from the app and check the job's notice says the melody
+and chords were checked; `ARRANGER_AGENT=0` (and `run.sh`) turns it off.
+
 ## Who can use it
 
 Only users in `arranger_access`, kept by hand with the service role

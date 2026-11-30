@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { arrangeAudio } from '../../app/src/tabs/vocal/arrange/pipeline.js'
+import { agentHooks } from './agent/client.js'
 import { decodeFile, downloadAudio, toModelRate, videoInfo } from './audio.js'
 import { loadModels } from './models.js'
 import { lyricsFor } from './songLyrics.js'
@@ -11,7 +12,9 @@ import { lyricsFor } from './songLyrics.js'
  *   npm run once -- <YouTube id | audio file> [out.musicxml] [solo_ttbb|ttbb|satb|tb]
  * With ANALYSIS=<file.json> in the environment, what the models heard
  * (arrangeAudio's onAnalysis) is saved there too, so the arranger alone can
- * be run again on it (app/src/tabs/vocal/arrange/replay.js).
+ * be run again on it (replay.js). With ARRANGER_AGENT=1 and
+ * ANTHROPIC_API_KEY, the arranger agent checks the tune and the chords
+ * (agent/client.js).
  */
 const [source, out = 'arrangement.musicxml', voicing = 'ttbb'] = process.argv.slice(2)
 if (!source) {
@@ -20,6 +23,7 @@ if (!source) {
 }
 const started = Date.now()
 const seconds = () => ((Date.now() - started) / 1000).toFixed(1)
+const agent = await agentHooks({ log: console.log })
 const models = await loadModels({ cacheDir: process.env.CACHE_DIR || join(process.env.HOME, '.cache/harmonic-arranger') })
 const work = mkdtempSync(join(tmpdir(), 'arranger-'))
 try {
@@ -42,6 +46,7 @@ try {
     voicing,
     title,
     lyrics: lyrics?.hear,
+    agent,
     onAnalysis: process.env.ANALYSIS
       ? (analysis) => {
           const plain = (key, value) => (ArrayBuffer.isView(value) ? Array.from(value) : value)
@@ -58,6 +63,7 @@ try {
   console.log(`[${seconds()} s] ${out}: ${result.key.name}, moved ${result.shift} semitones, ${Math.round(result.bpm)} BPM, ${result.measures} bars`)
   for (const part of result.parts) console.log(`  ${part.name}: ${part.events.length} notes, ${part.events.filter((e) => e.lyric).length} with words`)
   if (lyrics) console.log(`  lyrics: ${lyrics.source() ?? 'none'}`)
+  if (result.agent) console.log(`  agent: ${JSON.stringify(result.agent)}`)
 } finally {
   rmSync(work, { recursive: true, force: true })
 }

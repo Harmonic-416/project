@@ -39,3 +39,76 @@
   white-space: nowrap;
   text-align: right;
 }
+
+/* "Starting at bar N" after a note is clicked (the note itself is lit amber on the score). */
+.playback-controls__start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 4px 0;
+  font-size: 0.85rem;
+  color: #24242c;
+}
+
+.playback-controls__start-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e8a317;
+  box-shadow: 0 0 4px rgba(232, 163, 23, 0.9);
+}
+
+.playback-controls__start-clear {
+  border: none;
+  background: none;
+  color: #128789;
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* "Hearing Bass 1 and Tenor 1 from bar 5" while parts are auditioned. Its mark is a
+   short playhead: the same teal line as on the score. */
+.playback-controls__audition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 6px 4px 0;
+  font-size: 0.85rem;
+  color: #24242c;
+}
+
+.playback-controls__audition-mark {
+  flex: none;
+  width: 2px;
+  height: 14px;
+  border-radius: 1px;
+  background: #128789;
+}
+
+.playback-controls__key {
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1;
+  color: #6c6a72;
+  padding: 2px 5px;
+  border: 1px solid #e2dfd8;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+/* How to use the score's clicks, while nothing is playing. */
+.playback-controls__hint {
+  margin: 6px 4px 0;
+  font-size: 0.8rem;
+  color: #6c6a72;
+}
+
+/* No Esc key on a phone. */
+@media (hover: none) and (pointer: coarse) {
+  .playback-controls__key { display: none; }
+}

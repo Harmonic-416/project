@@ -86,3 +86,8 @@
 .pitch-overlay__dot--octave { fill: #5b7cf2; }
 .pitch-overlay__dot--wrong { fill: #cf4b36; }
 .pitch-overlay__dot--rest { fill: #9a9a9a; }
+
+.record-panel__hint {
+  font-size: 0.85rem;
+  color: #6c6a72;
+}

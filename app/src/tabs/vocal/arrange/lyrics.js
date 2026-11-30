@@ -240,7 +240,36 @@ export function syllables(word) {
 
 // ── Under the notes ──────────────────────────────────────────────────────
 
-const syllabic = (i, count) => (count === 1 ? 'single' : i === 0 ? 'begin' : i === count - 1 ? 'end' : 'middle')
+export const syllabic = (i, count) => (count === 1 ? 'single' : i === 0 ? 'begin' : i === count - 1 ? 'end' : 'middle')
+
+/**
+ * Which notes of `melody` (events on the sixteenth grid) each of `words`
+ * is sung on (placeLyrics' rule, below): [{ word (its index in `words`),
+ * parts (its syllables), notes (indices into `melody`, in order, one a
+ * syllable), ranges ([from, to] of `parts` each note sings: one syllable,
+ * or the rest of the word on the last note when it has fewer notes than
+ * syllables) }], for the words that have a note.
+ */
+export function planLyrics(melody, words, toSlot) {
+  const placed = words.map((w) => ({ ...w, slot: toSlot(w.start), until: toSlot(w.end) }))
+  const plan = []
+  let n = 0
+  placed.forEach((word, w) => {
+    const next = placed[w + 1]?.slot ?? Infinity
+    while (n < melody.length && melody[n].start < word.slot - 1) n += 1
+    const notes = []
+    let k = n
+    while (k < melody.length && melody[k].start < Math.max(word.slot + 1, Math.min(next - 1, word.until + 4))) notes.push(k++)
+    if (!notes.length) return
+    n = k
+    const parts = syllables(word.text)
+    const count = Math.min(parts.length, notes.length)
+    // More syllables than notes: the last note takes the rest.
+    const ranges = Array.from({ length: count }, (_, i) => [i, i === count - 1 ? parts.length - 1 : i])
+    plan.push({ word: w, parts, notes: notes.slice(0, count), ranges })
+  })
+  return plan
+}
 
 /**
  * `melody` (events on the sixteenth grid) with a `lyric` on the notes the
@@ -250,23 +279,10 @@ const syllabic = (i, count) => (count === 1 ? 'single' : i === 0 ? 'begin' : i =
  */
 export function placeLyrics(melody, words, toSlot) {
   const out = melody.map((e) => ({ ...e }))
-  const placed = words.map((w) => ({ ...w, slot: toSlot(w.start), until: toSlot(w.end) }))
-  let n = 0
-  placed.forEach((word, w) => {
-    const next = placed[w + 1]?.slot ?? Infinity
-    while (n < out.length && out[n].start < word.slot - 1) n += 1
-    const notes = []
-    let k = n
-    while (k < out.length && out[k].start < Math.max(word.slot + 1, Math.min(next - 1, word.until + 4))) notes.push(out[k++])
-    if (!notes.length) return
-    n = k
-    const parts = syllables(word.text)
-    const count = Math.min(parts.length, notes.length)
-    // More syllables than notes: the last note takes the rest.
-    const sung = count === parts.length ? parts : [...parts.slice(0, count - 1), parts.slice(count - 1).join('')]
-    sung.forEach((text, i) => {
-      notes[i].lyric = { text, syllabic: syllabic(i, sung.length) }
+  for (const { parts, notes, ranges } of planLyrics(melody, words, toSlot)) {
+    notes.forEach((n, i) => {
+      out[n].lyric = { text: parts.slice(ranges[i][0], ranges[i][1] + 1).join(''), syllabic: syllabic(i, notes.length) }
     })
-  })
+  }
   return out
 }

@@ -292,7 +292,11 @@ export function estimateKey(events, chords) {
       if (score > best.score) best = { tonic, minor, score }
     }
   }
-  const { tonic, minor } = best
+  return keyOf(best.tonic, best.minor)
+}
+
+/** A key by its tonic (0 … 11) and mode: { tonic, minor, fifths (the key signature), name ('Eb major') }. */
+export function keyOf(tonic, minor) {
   const fifths = MAJOR_FIFTHS[minor ? (tonic + 3) % 12 : tonic]
   const name = `${(fifths < 0 ? FLAT_NAMES : SHARP_NAMES)[tonic]} ${minor ? 'minor' : 'major'}`
   return { tonic, minor, fifths, name }
@@ -309,7 +313,26 @@ const CHANGE_AT_BAR = 0.04 // changing chord at a bar line, …
 const CHANGE_AT_HALF = 0.12 // … halfway through a bar, …
 const CHANGE_ELSEWHERE = 1 // … or on another beat (all but ruled out: a beat's perfect fit)
 
-const chordTones = (chord) => KIND[chord.kind].intervals.map((i) => (chord.root + i) % 12)
+export const chordTones = (chord) => KIND[chord.kind].intervals.map((i) => (chord.root + i) % 12)
+
+/**
+ * Each template's bonus (TEMPLATES' order) in the song's `scale` (a Set,
+ * or null): nothing for a chord in it, less for a note outside it, less
+ * again for a root outside it, and a little less for a seventh chord.
+ * What songChords adds to chordEmission's fit.
+ */
+export function scaleBonus(scale) {
+  const inScale = (pc) => !scale || scale.has(pc)
+  return TEMPLATES.map(({ root, kind }) => {
+    const fit = chordTones({ root, kind }).every(inScale) ? 0 : inScale(root) ? -OUT_OF_SCALE : -ROOT_OUT_OF_SCALE
+    return fit - (KIND[kind].intervals.length > 3 ? SEVENTH : 0)
+  })
+}
+
+/** songChords' emission (chordEmission with the scale bonus, the tune heard in, and the backing group's "no chord" bar): a row per beat, TEMPLATES' order then no chord. */
+export function songEmission(profiles, scale, sung = null) {
+  return chordEmission(sung ? heardWithTune(profiles, sung) : profiles, scaleBonus(scale)).map((row) => (row.at(-1) === 1 ? row : [...row.slice(0, -1), NO_CHORD]))
+}
 
 /**
  * How much of each pitch class was sung on each beat: `line` (leadLine's,
@@ -374,17 +397,11 @@ export function songScale(profiles, sung = []) {
  * arrangeSong's. Returns beat chords.
  */
 export function songChords(profiles, scale, { beatsPerBar = 4, firstDownbeat = 0, sung = null } = {}) {
-  const inScale = (pc) => !scale || scale.has(pc)
-  const bonus = TEMPLATES.map(({ root, kind }) => {
-    const fit = chordTones({ root, kind }).every(inScale) ? 0 : inScale(root) ? -OUT_OF_SCALE : -ROOT_OUT_OF_SCALE
-    return fit - (KIND[kind].intervals.length > 3 ? SEVENTH : 0)
-  })
   const position = (t) => (((t - firstDownbeat) % beatsPerBar) + beatsPerBar) % beatsPerBar
   const halfBar = beatsPerBar % 2 === 0 ? beatsPerBar / 2 : null
   const changeCost = (t) => (position(t) === 0 ? CHANGE_AT_BAR : position(t) === halfBar ? CHANGE_AT_HALF : CHANGE_ELSEWHERE)
   // chords.js's "no chord" bar is set for a guitar draft naming every passing chord; a backing group would rather hold the chord through an unclear beat.
-  const emission = chordEmission(sung ? heardWithTune(profiles, sung) : profiles, bonus).map((row) => (row.at(-1) === 1 ? row : [...row.slice(0, -1), NO_CHORD]))
-  return pathChords(smoothChords(emission, changeCost))
+  return pathChords(smoothChords(songEmission(profiles, scale, sung), changeCost))
 }
 
 const TUNE_WEIGHT = 0.6 // of a beat's profile (unit length): what the singer's note adds to it
@@ -640,32 +657,16 @@ export function blockChord(chord, backing) {
 const escapeXml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /**
- * The arrangement. `notes` are Basic Pitch's on the separated vocals,
- * `chords` the song's chord on each beat (chords.js), `profiles` the
- * beats' pitch profiles they came from (beatChroma's; the chords are heard
- * again from them for the arrangement, songChords — without them, `chords`
- * are held by the half-bar), `bars` its beats
- * (beats.js: { beats, beatsPerBar, firstDownbeat }). Options: `voicing`
- * (a VOICINGS key), `melodyPart` (the part that sings the tune, one of
- * that voicing's `melody`), `keepKey` (move the tune by octaves only),
- * `title`. `words` (lyrics.js's, timed in the recording) are written under
- * the tune, and under the other parts where they sing with it; where they
- * hold the chords alone, they sing "oo". A `solo` voicing's backing holds
- * each chord as a plain block chord (blockChord) under the soloist, on
- * "oo" while the soloist sings and "ah" while it rests, words or not,
- * changing only with the chords and restated each bar. Returns { musicXml, parts: [{
- * name, events }], voicing, melodyPart (the part with the tune), shift
- * (semitones the song moved), key, bpm, beatsPerBar, measures, lyrics
- * (whether any words were placed) }, or null when no singing was heard.
+ * The first half of arranging, before any part is written: the tune
+ * (leadLine's, on the beat grid, tidied: `placed`, in the recording's own
+ * key, and `melody`, the same with the `words` under it, placeLyrics'), the
+ * grid it is on ({ beatsPerBar, firstDownbeat, origin (the beat bar 1
+ * starts on), period, toBeats, toSlot }) and `line` (the tune in seconds).
+ * Null when no singing was heard.
  */
-export function arrangeSong({ notes, chords, bars, words = null, profiles = null }, { voicing = 'ttbb', melodyPart = 0, keepKey = false, title = '' } = {}) {
-  const ensemble = VOICINGS[voicing]
-  if (!ensemble) throw new Error(`No such voicing: ${voicing}`)
-  const tune = ensemble.melody.includes(melodyPart) ? melodyPart : ensemble.melody[0]
-  const { voices } = ensemble
+export function placeTune({ notes, bars, words = null }) {
   const line = leadLine(notes)
   if (!line.length) return null
-
   const beatsPerBar = bars.beatsPerBar ?? 4
   const firstDownbeat = bars.firstDownbeat ?? 0
   const { toBeats, period } = beatClock(bars.beats)
@@ -674,17 +675,55 @@ export function arrangeSong({ notes, chords, bars, words = null, profiles = null
   const origin = firstDownbeat + (Math.floor((earliest + 0.5 / SLOTS_PER_BEAT - firstDownbeat) / beatsPerBar) - 1) * beatsPerBar
   const toSlot = (seconds) => Math.round((toBeats(seconds) - origin) * SLOTS_PER_BEAT)
   const placed = legato(snapToEighths(tidy(placeLine(line, toSlot))))
-  // The song's chords for the arrangement, heard again with the tune, in the song's own scale.
-  const heard = sungByBeat(line, toBeats, chords.length)
-  const track =
-    profiles?.length && profiles.length === chords.length
-      ? songChords(profiles, songScale(profiles, heard), { beatsPerBar, firstDownbeat, sung: heard })
-      : gridChords(chords, { beatsPerBar, firstDownbeat })
+  // The words go on before the tune is moved to its part: where they go depends on when notes start, not their pitch.
+  const melody = words?.length ? placeLyrics(placed, words, toSlot) : placed
+  return { line, placed, melody, grid: { beatsPerBar, firstDownbeat, origin, period, toBeats, toSlot } }
+}
 
-  const shift = bestShift(placed, voices[tune], { octavesOnly: keepKey })
+/**
+ * The song's chords for the arrangement (one per beat of the recording,
+ * as `chords`), heard again with the tune (`line`, placeTune's) in the
+ * song's own scale (songChords), or `chords` held by the half-bar without
+ * the beats' profiles (gridChords). Returns { track, scale (a Set or null),
+ * heard (sungByBeat's), fromProfiles }.
+ */
+export function songTrack({ chords, profiles = null }, { line, grid }) {
+  const { beatsPerBar, firstDownbeat } = grid
+  const heard = sungByBeat(line, grid.toBeats, chords.length)
+  const fromProfiles = Boolean(profiles?.length && profiles.length === chords.length)
+  const scale = fromProfiles ? songScale(profiles, heard) : null
+  const track = fromProfiles ? songChords(profiles, scale, { beatsPerBar, firstDownbeat, sung: heard }) : gridChords(chords, { beatsPerBar, firstDownbeat })
+  return { track, scale, heard, fromProfiles }
+}
+
+/** The ensemble and the part with the tune for arrangeSong's options; throws on an unknown voicing. */
+export function ensembleOf(voicing, melodyPart) {
+  const ensemble = VOICINGS[voicing]
+  if (!ensemble) throw new Error(`No such voicing: ${voicing}`)
+  return { ensemble, tune: ensemble.melody.includes(melodyPart) ? melodyPart : ensemble.melody[0] }
+}
+
+/**
+ * The second half of arranging: the parts and the score from the tune and
+ * the chords. `melody`: events on the grid in the recording's key (with
+ * `lyric`s), `track`: a chord per beat of the recording (songTrack's),
+ * `grid`: placeTune's, `key` (optional): { tonic, minor } in the
+ * recording's key, else it's estimated. Options are arrangeSong's.
+ * Returns arrangeSong's result.
+ */
+export function writeParts(input, options = {}) {
+  return composeParts(input, options).result
+}
+
+/** writeParts, and the chord on every beat of the arrangement (moved with the tune) for checking the parts. */
+export function composeParts({ melody: heardMelody, track, grid, key: givenKey = null }, { voicing = 'ttbb', melodyPart = 0, keepKey = false, title = '' } = {}) {
+  const { ensemble, tune } = ensembleOf(voicing, melodyPart)
+  const { voices } = ensemble
+  const { beatsPerBar, origin, period } = grid
+
+  const shift = bestShift(heardMelody, voices[tune], { octavesOnly: keepKey })
   const steps = ((shift % 12) + 12) % 12
-  const tuned = placed.map((e) => ({ ...e, midi: reach(e.midi + shift, voices[tune]) }))
-  const melody = words?.length ? placeLyrics(tuned, words, toSlot) : tuned
+  const melody = heardMelody.map((e) => ({ ...e, midi: reach(e.midi + shift, voices[tune]) }))
   const moved = (chord) => (chord ? { root: (chord.root + steps) % 12, kind: chord.kind, id: chordId((chord.root + steps) % 12, chord.kind) } : null)
   const perBar = beatsPerBar * SLOTS_PER_BEAT
   const measures = Math.ceil(melody.at(-1).end / perBar) + 1 // and a bar after it ends
@@ -723,7 +762,7 @@ export function arrangeSong({ notes, chords, bars, words = null, profiles = null
   }))
 
   const beatChords = Array.from({ length: measures * beatsPerBar }, (_, b) => chordAt(b * SLOTS_PER_BEAT))
-  const key = estimateKey(melody, beatChords)
+  const key = givenKey ? keyOf((givenKey.tonic + steps) % 12, givenKey.minor) : estimateKey(melody, beatChords)
   const harmonies = []
   beatChords.forEach((chord, b) => {
     if (chord && chord.id !== beatChords[b - 1]?.id) harmonies.push({ slot: b * SLOTS_PER_BEAT, xml: harmonyXml(chord) })
@@ -744,5 +783,33 @@ export function arrangeSong({ notes, chords, bars, words = null, profiles = null
   }))
   let musicXml = scoreXml(xml)
   if (title) musicXml = musicXml.replace('<score-partwise version="4.0">', `<score-partwise version="4.0"><work><work-title>${escapeXml(title)}</work-title></work>`)
-  return { musicXml, parts, voicing, melodyPart: tune, shift, key, bpm, beatsPerBar, measures, lyrics: sung }
+  return { result: { musicXml, parts, voicing, melodyPart: tune, shift, key, bpm, beatsPerBar, measures, lyrics: sung }, beatChords, voices, solo }
+}
+
+/**
+ * The arrangement. `notes` are Basic Pitch's on the separated vocals,
+ * `chords` the song's chord on each beat (chords.js), `profiles` the
+ * beats' pitch profiles they came from (beatChroma's; the chords are heard
+ * again from them for the arrangement, songChords — without them, `chords`
+ * are held by the half-bar), `bars` its beats
+ * (beats.js: { beats, beatsPerBar, firstDownbeat }). Options: `voicing`
+ * (a VOICINGS key), `melodyPart` (the part that sings the tune, one of
+ * that voicing's `melody`), `keepKey` (move the tune by octaves only),
+ * `title`. `words` (lyrics.js's, timed in the recording) are written under
+ * the tune, and under the other parts where they sing with it; where they
+ * hold the chords alone, they sing "oo". A `solo` voicing's backing holds
+ * each chord as a plain block chord (blockChord) under the soloist, on
+ * "oo" while the soloist sings and "ah" while it rests, words or not,
+ * changing only with the chords and restated each bar. Returns { musicXml, parts: [{
+ * name, events }], voicing, melodyPart (the part with the tune), shift
+ * (semitones the song moved), key, bpm, beatsPerBar, measures, lyrics
+ * (whether any words were placed) }, or null when no singing was heard.
+ * placeTune → songTrack → writeParts.
+ */
+export function arrangeSong(analysis, options = {}) {
+  ensembleOf(options.voicing ?? 'ttbb', options.melodyPart ?? 0)
+  const tune = placeTune(analysis)
+  if (!tune) return null
+  const { track } = songTrack(analysis, tune)
+  return writeParts({ melody: tune.melody, track, grid: tune.grid }, options)
 }

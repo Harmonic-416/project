@@ -1,0 +1,167 @@
+/* The replay library under a recorded attempt (ReplayLibrary.jsx). */
+.replay-library {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid #e2dfd8;
+}
+
+.replay-library__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.replay-library__title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #24242c;
+}
+
+.replay-library__count {
+  font-size: 0.85rem;
+  color: #6c6a72;
+}
+
+.replay-library__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.replay-spot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 8px;
+  border: 1px solid #e2dfd8;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.replay-spot--selected {
+  border-color: #e8a317;
+  box-shadow: 0 0 0 1px #e8a317;
+}
+
+.replay-spot--resolved {
+  background: #f4f9f5;
+}
+
+.replay-spot__what {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  border: none;
+  background: none;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 0.9rem;
+  color: #24242c;
+  text-align: left;
+  cursor: pointer;
+}
+
+.replay-spot__what:disabled {
+  cursor: default;
+}
+
+.replay-spot__badge {
+  flex: none;
+  align-self: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  font-size: 0.6rem;
+  line-height: 12px;
+  text-align: center;
+  color: #ffffff;
+  background: #9a9a9a;
+}
+
+/* Same colours as the notes on the score: red missed, amber off pitch, green fixed. */
+.replay-spot__badge--missed { background: #cf4b36; }
+.replay-spot__badge--flat,
+.replay-spot__badge--sharp,
+.replay-spot__badge--unsteady { background: #c9790a; }
+.replay-spot__badge--resolved { background: #2e9e5b; }
+
+.replay-spot__bars {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.replay-spot__detail {
+  min-width: 0;
+  color: #6c6a72;
+}
+
+.replay-spot--resolved .replay-spot__detail {
+  color: #1d6b3d;
+}
+
+.replay-spot--resolved .replay-spot__detail s {
+  color: #6c6a72;
+}
+
+.replay-spot__trend {
+  font-style: normal;
+  color: #1d6b3d;
+}
+
+.replay-spot__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.replay-spot__action {
+  border: 1px solid #e2dfd8;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #24242c;
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 4px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.replay-spot__action[aria-pressed='true'] {
+  border-color: #128789;
+  background: #128789;
+  color: #ffffff;
+}
+
+.replay-spot__action--record {
+  border-color: #cf4b36;
+  color: #cf4b36;
+  font-weight: 600;
+}
+
+.replay-spot__action--stop {
+  border-color: #24242c;
+  background: #24242c;
+  color: #ffffff;
+}
+
+.replay-spot__action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.replay-library__error {
+  color: #cf4b36;
+  font-size: 0.85rem;
+}
