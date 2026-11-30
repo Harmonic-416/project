@@ -17,6 +17,8 @@ import PlaybackControls from './components/PlaybackControls.jsx'
 import PartTabs from './components/PartTabs.jsx'
 import AccompanimentToggle from './components/AccompanimentToggle.jsx'
 import SolfegeToggle from './components/SolfegeToggle.jsx'
+import NoteCueToggle from './components/NoteCueToggle.jsx'
+import { useNoteCue } from './components/noteCue.js'
 import WaitModePlayer from './components/WaitModePlayer.jsx'
 import TroubleSpotsPlayer from './components/TroubleSpotsPlayer.jsx'
 import ExportButtons from './components/ExportButtons.jsx'
@@ -496,6 +498,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
   // Solfège: the same score with do re mi in place of its lyrics. MIDI files
   // spell every black key as a sharp, so their chromatic notes go by pitch.
   const [solfegeOn, setSolfegeOn] = useState(loadSolfegeOn)
+  const [noteCue, setNoteCue] = useNoteCue()
   const solfege = useMemo(() => {
     if (!solfegeOn || !partContent) return null
     try {
@@ -1045,6 +1048,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                 onReady={handleSheetReady}
                 onError={handleSheetError}
                 tempoFactor={tempo / 100}
+                noteCue={noteCue}
               />
               {/* The live pitch meter is portalled here while someone sings (RecordPanel). */}
               <div className="v-score-row__meter" ref={setMeterSlot} />
@@ -1071,6 +1075,10 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
               <div className="v-setting">
                 <h3 className="v-setting__label">Under the notes</h3>
                 <SolfegeToggle on={solfegeOn} doName={solfege?.doName} onChange={handleSolfegeChange} disabled={!scoreModel} />
+              </div>
+              <div className="v-setting">
+                <h3 className="v-setting__label">While it plays</h3>
+                <NoteCueToggle on={noteCue} onChange={setNoteCue} />
               </div>
               {!viewingShared && (
                 <div className="v-setting">
