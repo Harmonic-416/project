@@ -4,6 +4,7 @@ import { TEMPLATES, chordEmission, chordId, harmonyXml, pathChords, smoothChords
 import { SLOTS_PER_BEAT, partXml, scoreXml } from '../../guitar/song/transcribe/scoreXml.js'
 import { placeLyrics } from './lyrics.js'
 import { bestCombinedShift, transposeFifths } from '../transpose/keyFit.js'
+import { textureBacking } from './texture.js'
 
 /**
  * A song's tune and chords → a new arrangement of it for voices (TTBB, SATB
@@ -703,12 +704,17 @@ const escapeXml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&
  * hold the chords alone, they sing "oo". A `solo` voicing's backing holds
  * each chord as a plain block chord (blockChord) under the soloist, on
  * "oo" while the soloist sings and "ah" while it rests, words or not,
- * changing only with the chords and restated each bar. Returns { musicXml, parts: [{
+ * changing only with the chords and restated each bar. `texture` (false
+ * by default, the block harmony above; the worker turns it on with
+ * ARRANGER_TEXTURE=1): the a cappella texture engine (texture.js) writes
+ * the backing instead, a bass line first and the upper parts on rhythm
+ * cells of their own, block harmony in the final chorus only. Returns { musicXml, parts: [{
  * name, events }], voicing, melodyPart (the part with the tune), shift
  * (semitones the song moved), key, bpm, beatsPerBar, measures, lyrics
- * (whether any words were placed) }, or null when no singing was heard.
+ * (whether any words were placed), chords (the written chord per beat),
+ * form (texture only: { sections, plan }, else null) }, or null when no singing was heard.
  */
-export function arrangeSong({ notes, chords, bars, words = null, profiles = null }, { voicing = 'ttbb', melodyPart = 0, keepKey = false, chordGrid = 'half', title = '' } = {}) {
+export function arrangeSong({ notes, chords, bars, words = null, profiles = null }, { voicing = 'ttbb', melodyPart = 0, keepKey = false, chordGrid = 'half', title = '', texture = false } = {}) {
   const ensemble = VOICINGS[voicing]
   if (!ensemble) throw new Error(`No such voicing: ${voicing}`)
   const tune = ensemble.melody.includes(melodyPart) ? melodyPart : ensemble.melody[0]
@@ -743,36 +749,47 @@ export function arrangeSong({ notes, chords, bars, words = null, profiles = null
   const chordAt = (slot) => moved(track[origin + Math.floor(slot / SLOTS_PER_BEAT)] ?? null)
 
   const solo = Boolean(ensemble.solo)
-  const segments = harmonySegments(melody, chordAt, { measures, beatsPerBar, followTune: !solo, everyBar: solo })
-  const voiced = solo
-    ? segments.map((s) => (s.chord ? [null, ...blockChord(s.chord, voices.slice(1))] : null))
-    : voiceSegments(segments, voices, tune)
-  // The other parts sing the tune's syllable when they start with it, and "oo" holding chords on their own.
-  // A backing group holds each chord on "oo" under the soloist, and "ah" while the soloist rests.
+  const bpm = 60 / period
   const lyricAt = new Map(melody.filter((e) => e.lyric).map((e) => [e.start, e.lyric]))
   const sung = lyricAt.size > 0
-  const soloSings = (s) => melody.some((e) => e.start < s.end && e.end > s.start)
-  const harmonyLyric = (i) => {
-    const s = segments[i]
-    if (solo) {
-      if (soloSings(s)) return { text: 'oo', syllabic: 'single' }
-      return i === 0 || soloSings(segments[i - 1]) || !voiced[i - 1] ? { text: 'ah', syllabic: 'single' } : null
+  let written
+  let form = null
+  if (texture) {
+    // The a cappella texture (texture.js): the bass line first, then the uppers on rhythm cells of their own; block harmony in the final chorus only.
+    const homophonySegments = harmonySegments(melody, chordAt, { measures, beatsPerBar, followTune: true })
+    const backing = textureBacking({ melody, chordAt, measures, beatsPerBar, bpm, voices, tune, solo, homophonySegments })
+    written = voices.map((voice, v) => ({ name: voice.name, events: v === tune ? melody : backing.parts[v] }))
+    form = { sections: backing.sections, plan: backing.plan }
+  } else {
+    const segments = harmonySegments(melody, chordAt, { measures, beatsPerBar, followTune: !solo, everyBar: solo })
+    const voiced = solo
+      ? segments.map((s) => (s.chord ? [null, ...blockChord(s.chord, voices.slice(1))] : null))
+      : voiceSegments(segments, voices, tune)
+    // The other parts sing the tune's syllable when they start with it, and "oo" holding chords on their own.
+    // A backing group holds each chord on "oo" under the soloist, and "ah" while the soloist rests.
+    const soloSings = (s) => melody.some((e) => e.start < s.end && e.end > s.start)
+    const harmonyLyric = (i) => {
+      const s = segments[i]
+      if (solo) {
+        if (soloSings(s)) return { text: 'oo', syllabic: 'single' }
+        return i === 0 || soloSings(segments[i - 1]) || !voiced[i - 1] ? { text: 'ah', syllabic: 'single' } : null
+      }
+      if (!sung) return null
+      if (s.melody !== null) return lyricAt.get(s.start) ?? null
+      return i === 0 || segments[i - 1].melody !== null || !voiced[i - 1] ? { text: 'oo', syllabic: 'single' } : null
     }
-    if (!sung) return null
-    if (s.melody !== null) return lyricAt.get(s.start) ?? null
-    return i === 0 || segments[i - 1].melody !== null || !voiced[i - 1] ? { text: 'oo', syllabic: 'single' } : null
+    written = voices.map((voice, v) => ({
+      name: voice.name,
+      events:
+        v === tune
+          ? melody
+          : segments.flatMap((s, i) => {
+              if (!voiced[i]) return []
+              const lyric = harmonyLyric(i)
+              return [{ start: s.start, end: s.end, midi: voiced[i][v], ...(lyric ? { lyric } : {}) }]
+            }),
+    }))
   }
-  const written = voices.map((voice, v) => ({
-    name: voice.name,
-    events:
-      v === tune
-        ? melody
-        : segments.flatMap((s, i) => {
-            if (!voiced[i]) return []
-            const lyric = harmonyLyric(i)
-            return [{ start: s.start, end: s.end, midi: voiced[i][v], ...(lyric ? { lyric } : {}) }]
-          }),
-  }))
 
   // Every part written: move them together to where they sit best in their voices.
   const writtenChords = Array.from({ length: measures * beatsPerBar }, (_, b) => chordAt(b * SLOTS_PER_BEAT))
@@ -787,7 +804,6 @@ export function arrangeSong({ notes, chords, bars, words = null, profiles = null
   beatChords.forEach((chord, b) => {
     if (chord && chord.id !== beatChords[b - 1]?.id) harmonies.push({ slot: b * SLOTS_PER_BEAT, xml: harmonyXml(chord) })
   })
-  const bpm = 60 / period
   const xml = parts.map((part, v) => ({
     id: `P${v + 1}`,
     name: part.name,
@@ -803,5 +819,5 @@ export function arrangeSong({ notes, chords, bars, words = null, profiles = null
   }))
   let musicXml = scoreXml(xml)
   if (title) musicXml = musicXml.replace('<score-partwise version="4.0">', `<score-partwise version="4.0"><work><work-title>${escapeXml(title)}</work-title></work>`)
-  return { musicXml, parts, voicing, melodyPart: tune, shift: shift + refit, key, bpm, beatsPerBar, measures, lyrics: sung }
+  return { musicXml, parts, voicing, melodyPart: tune, shift: shift + refit, key, bpm, beatsPerBar, measures, lyrics: sung, chords: beatChords, form }
 }
