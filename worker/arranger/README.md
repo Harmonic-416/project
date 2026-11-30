@@ -165,6 +165,15 @@ WebAssembly backend (`setup.sh` installs it next to the app's
 TensorFlow.js); `tfjs-node` needs AVX, which a Proxmox VM with the default
 CPU type doesn't expose — set the VM's CPU type to `host` to allow it.
 
+With all three switches on (measured on eduardo-vm, 16 vCPU without AVX,
+2026-11-30, `npm run once`): "Till There Was You" (134 s) took 166 s
+(separation 68 s, RMVPE 11 s, beats + MMS alignment 36 s, Basic Pitch on
+band and bass 42 s), peak RSS 4.7 GB; a 158 s Weezer song took 191 s,
+4.7 GB. The same song with the switches off took 154 s (131 s without
+loading the models), 4.3 GB. So the new pipeline costs about 30 s and
+0.4 GB more per song, and needs no AVX (everything runs on ONNX Runtime's
+CPU kernels or TensorFlow.js wasm).
+
 ## Notes
 
 - `register.js` / `hooks.js` let plain Node load the app's modules as Vite
