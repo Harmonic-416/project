@@ -20,7 +20,17 @@
 - [x] 2.5 (M) Lyrics on the server path: Whisper word timestamps + LRCLIB published lyrics (`worker/arranger/lyrics.js`), aligned, syllabified and placed under the notes (`arrange/lyrics.js`), `<lyric>` in `scoreXml.js`. Verified by: `app/tests/lyrics.test.js`, `arrange.test.js`; on the VM, 162 of 205 published words placed on the test song.
 - [x] 2.6 (M) Apply 0011 to the shared project, add the team to `arranger_access`, start the worker against it (eduardo-vm, 2026-10-19; first production job done in 192 s with published lyrics).
 
-## 3. Checks
+## 3. Separation front end, texture backing, lyrics-first solo (opt-in)
 
-- [ ] 3.1 (S) Try real songs end to end (solo singer over a band; a cappella) and tune `SINGING` and the voicing costs by ear.
-- [ ] 3.2 (S) Add F42 to the specs repo's `2-scope/requirements.md`.
+- [x] 3.1 (M) Score fix: chord symbols drawn on their own beat (`scoreXml.js` splits a held note or rest at a chord change). Verified by: `app/tests/scoreXml.test.js`.
+- [x] 3.2 (M) Texture backing (`texture.js`, `bassLine.js`, `uppers.js`, `patterns.js`) behind arrangeSong's `texture` (default off). Verified by: `app/tests/arrangeTexture.test.js`, `arrange.test.js`.
+- [x] 3.3 (M) Separation front end (`separateSources`, `pitch.js`, bass-stem root) behind arrangeAudio's `frontEnd` (default `'classic'`). Verified by: `app/tests/arrangePipeline.test.js`, `pitch.test.js`, `separate.test.js`.
+- [x] 3.4 (M) Lyrics-first solo (`worker/arranger/lyricsFirst.js`, `forcedAlign.js`, `app/…/arrange/solo.js`) with SANITY bars and a logged fallback. Verified by: `app/tests/solo.test.js`, `arrangePipeline.test.js`; on eduardo-vm end to end (Till There Was You: 23/23 lines aligned).
+- [x] 3.5 (M) Worker switches `ARRANGER_FRONT`, `ARRANGER_TEXTURE`, `ARRANGER_SOLO` (all off when unset), models fetched at start-up from pinned revisions; README documents on/off and the MMS CC BY-NC licence.
+- [ ] 3.6 (S) Turn the switches on for the shared worker (owner) and watch the first jobs' `summary.solo` / `soloReason`.
+- [ ] 3.7 (S) Score the lyrics-first alignment on hand-timed real songs; tune the quiet-entry and fast-passage defects.
+
+## 4. Checks
+
+- [ ] 4.1 (S) Try real songs end to end (solo singer over a band; a cappella) and tune `SINGING` and the voicing costs by ear.
+- [ ] 4.2 (S) Add F42 to the specs repo's `2-scope/requirements.md`.

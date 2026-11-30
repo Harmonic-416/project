@@ -19,6 +19,8 @@ Arranging from a YouTube link was asked for explicitly. YouTube play-along scori
   - Team members on `arranger_access`: the link alone queues an `arrangement_job`. The arranger worker (`worker/arranger/`, a Node service on our own VM) fetches the audio with yt-dlp, runs the *same* pipeline code, uploads only the MusicXML to the private `arrangements` bucket, and deletes the audio. Ten jobs a day, two at a time.
 - **Lyrics (server path):** the worker hears the words with Whisper (transformers.js, word timestamps) on the separated vocals and, when LRCLIB has the song's published lyrics, uses those words instead, timed line by line by LRCLIB's synced lines and word by word by Whisper (`lyrics.js`: `alignLyrics`). The words are split into sung syllables and written as MusicXML `<lyric>` under the tune, and under the other parts where they sing with it ("oo" where they hold chords alone).
 
+- **Worker pipeline switches (2026-11-30, opt-in):** `ARRANGER_FRONT=separation` (one htdemucs_6s pass for singer/bass/band, RMVPE for the tune, chords from the band with the bass stem's root), `ARRANGER_TEXTURE=1` (a cappella texture backing: bass line first, rhythm cells, block harmony in the final chorus) and `ARRANGER_SOLO=lyrics` (when LRCLIB's synced lyrics match the recording, the solo is one note per syllable, timed by MMS forced alignment, with a logged fallback to the tracked tune). All off by default; the browser path is unchanged. Chord names are now drawn on their own beat in every score (`scoreXml.js`).
+
 ## Capabilities
 
 ### New Capabilities
@@ -40,6 +42,7 @@ None.
 
 - **YouTube's terms forbid downloading.** The server path is limited to a hand-kept list of team members, keeps no audio, and serves only the notes. It can be switched off by emptying `arranger_access` or stopping the worker. Anything public would need a different source of audio.
 - **Accuracy.** Notes and chords are heard, not known; the arrangement is a draft to correct by ear. Words land only where a melody note was heard (on the test song, 162 of 205).
+- **MMS aligner weights are CC BY-NC 4.0** (lyrics-first solo): acceptable for the course project, not for a commercial product.
 - **Lyrics are copyrighted.** They are written only into the requesting user's private arrangement, as the audio-derived notes are.
 
 ## Non-goals
