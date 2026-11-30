@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef } from 'react'
+import { useUsageHold } from '../../usage/useUsage.js'
 import { TIPS } from './tips.js'
 
 export const OnboardingContext = createContext(null)
@@ -19,6 +20,9 @@ export function useOnboardingBusy(busy) {
   useLayoutEffect(() => {
     if (busy) return enterBusy?.()
   }, [busy, enterBusy])
+  // Busy is "playing or listening", which is also when usage analytics should
+  // not read hands on the instrument as having walked away.
+  useUsageHold(Boolean(busy))
 }
 
 export function usePracticeOnboarding() {

@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // The tracker wired to the page through the two hooks: signed out nothing is
 // counted or sent, Do Not Track turns it off, sign-in counts and sign-out
 // sends the rest as the user who was signed in.
-const sent = vi.hoisted(() => ({ rpc: [], keepalive: [] }))
+// The session id each call carried is kept apart (`sessions`), so the older
+// expectations stay about time and visits.
+const sent = vi.hoisted(() => ({ rpc: [], keepalive: [], sessions: [] }))
 vi.mock('../src/lib/supabaseClient.js', () => ({
   supabase: { cloud: true },
   supabaseConfig: { url: 'http://local.test', anonKey: 'anon' },
@@ -13,16 +15,29 @@ vi.mock('../src/lib/supabaseClient.js', () => ({
 }))
 vi.mock('@backend/usage', async (importOriginal) => ({
   ...(await importOriginal()),
-  recordUsage: vi.fn(async (_client, entry) => { sent.rpc.push(entry) }),
-  recordUsageKeepalive: vi.fn(async (target, entry) => { sent.keepalive.push({ token: target.accessToken, ...entry }) }),
+  recordUsage: vi.fn(async (_client, { session, ...entry }) => { sent.sessions.push(session); sent.rpc.push(entry) }),
+  recordUsageKeepalive: vi.fn(async (target, { session, ...entry }) => {
+    sent.sessions.push(session)
+    sent.keepalive.push({ token: target.accessToken, ...entry })
+  }),
 }))
 
-const { useUsageScreen, useUsageTracking } = await import('../src/usage/useUsage.js')
+const { useUsageDialog, useUsageHold, useUsageModal, useUsageScreen, useUsageTracking } = await import('../src/usage/useUsage.js')
+const { useRef } = await import('react')
 
-function Probe({ auth, screen }) {
+function Probe({ auth, screen, modal = null, playing = false }) {
   useUsageTracking(auth)
   useUsageScreen(screen)
-  return null
+  useUsageModal('modal.vocal.settings', modal === 'sheet')
+  useUsageHold(playing)
+  return modal === 'dialog' ? <NativeDialog /> : null
+}
+
+// A native <dialog> opened by attribute, as showModal() does (jsdom has no showModal).
+function NativeDialog() {
+  const dialog = useRef(null)
+  useUsageDialog(dialog, 'modal.guitar.chords')
+  return <dialog ref={dialog} data-testid="chords" />
 }
 
 const signedIn = (id, token = `token-${id}`) => ({ user: { id }, session: { access_token: token } })
@@ -41,6 +56,8 @@ describe('usage hooks', () => {
     vi.setSystemTime(new Date('2026-11-30T15:00:00Z'))
     sent.rpc.length = 0
     sent.keepalive.length = 0
+    sent.sessions.length = 0
+    localStorage.clear()
     Object.defineProperty(navigator, 'doNotTrack', { configurable: true, get: () => null })
     setVisibility('visible')
   })
@@ -93,5 +110,60 @@ describe('usage hooks', () => {
     window.dispatchEvent(new Event('pagehide'))
     await act(() => vi.advanceTimersByTimeAsync(0))
     expect(sent.rpc.length + sent.keepalive.length).toBe(before)
+  })
+
+  it('every call of a sitting carries the same session id, kept in localStorage for a reload', async () => {
+    const view = render(<Probe auth={signedIn('u1')} screen="home" />)
+    act(() => { vi.advanceTimersByTime(20_000); touch() })
+    view.rerender(<Probe auth={signedIn('u1')} screen="social" />)
+    // Past a minute, so the store (written at most once a minute) has been written in this test.
+    for (let i = 0; i < 5; i += 1) act(() => { vi.advanceTimersByTime(20_000); touch() })
+    setVisibility('hidden')
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(sent.sessions.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(sent.sessions).size).toBe(1)
+    expect(sent.sessions[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(JSON.parse(localStorage.getItem('harmonic:usage-session'))).toMatchObject({ user: 'u1', id: sent.sessions[0] })
+  })
+
+  it('a sheet reported with useUsageModal takes the time while it is open', async () => {
+    const view = render(<Probe auth={signedIn('u1')} screen="vocal.song" />)
+    act(() => { vi.advanceTimersByTime(10_000); touch() })
+    view.rerender(<Probe auth={signedIn('u1')} screen="vocal.song" modal="sheet" />)
+    act(() => { vi.advanceTimersByTime(30_000); touch() })
+    view.rerender(<Probe auth={signedIn('u1')} screen="vocal.song" />)
+    act(() => { vi.advanceTimersByTime(5_000); touch() })
+    setVisibility('hidden')
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    const all = [...sent.rpc, ...sent.keepalive]
+    const total = (screen) => all.filter((e) => e.screen === screen).reduce((sum, e) => sum + e.seconds, 0)
+    expect(total('modal.vocal.settings')).toBe(30)
+    expect(total('vocal.song')).toBe(15)
+  })
+
+  it('a native dialog is counted from when its open attribute appears until it goes', async () => {
+    const view = render(<Probe auth={signedIn('u1')} screen="guitar.learn" modal="dialog" />)
+    const dialog = view.getByTestId('chords')
+    act(() => { vi.advanceTimersByTime(10_000); touch() })
+    await act(async () => { dialog.setAttribute('open', ''); await Promise.resolve() })
+    act(() => { vi.advanceTimersByTime(12_000); touch() })
+    await act(async () => { dialog.removeAttribute('open'); await Promise.resolve() })
+    act(() => { vi.advanceTimersByTime(3_000); touch() })
+    setVisibility('hidden')
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    const all = [...sent.rpc, ...sent.keepalive]
+    const total = (screen) => all.filter((e) => e.screen === screen).reduce((sum, e) => sum + e.seconds, 0)
+    expect(total('modal.guitar.chords')).toBe(12)
+    expect(total('guitar.learn')).toBe(13)
+  })
+
+  it('useUsageHold keeps counting through a hands-free stretch', async () => {
+    const view = render(<Probe auth={signedIn('u1')} screen="vocal.song" playing />)
+    act(() => { vi.advanceTimersByTime(6 * 60_000) }) // six minutes singing, no touch
+    view.rerender(<Probe auth={signedIn('u1')} screen="vocal.song" />)
+    setVisibility('hidden')
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    const all = [...sent.rpc, ...sent.keepalive]
+    expect(all.reduce((sum, e) => sum + e.seconds, 0)).toBe(360)
   })
 })

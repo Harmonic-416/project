@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
+import { useUsageModal } from '../../usage/useUsage.js'
 
 export default function MicPrimer({ denied, onDecision }) {
   const dismiss = useRef(null)
+  useUsageModal('modal.mic')
   useEffect(() => {
     const previous = document.activeElement
     dismiss.current?.focus()

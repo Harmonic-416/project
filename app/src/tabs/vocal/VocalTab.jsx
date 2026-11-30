@@ -1308,7 +1308,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
               {/* The live pitch meter is portalled here while someone sings (RecordPanel). */}
               <div className="v-score-row__meter" ref={setMeterSlot} />
             </div>
-            <Sheet open={settingsOpen} title="Song settings" onClose={closeSettings}>
+            <Sheet open={settingsOpen} title="Song settings" usage="modal.vocal.settings" onClose={closeSettings}>
               {multiPart && (
                 <div className="v-setting">
                   <h3 className="v-setting__label">Your part</h3>

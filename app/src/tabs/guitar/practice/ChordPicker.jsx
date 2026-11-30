@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useUsageDialog } from '../../../usage/useUsage.js'
 import { CHORDS } from './chords.js'
 
 const LABELS = {passed:'Completed · Review', skipped:'Skipped · Revisit', unlocked:'Ready to learn', locked:'Not open yet'}
@@ -7,6 +8,7 @@ const LABELS = {passed:'Completed · Review', skipped:'Skipped · Revisit', unlo
 export default function ChordPicker({ chord, statuses, onSelect }) {
   const dialog = useRef(null)
   const trigger = useRef(null)
+  useUsageDialog(dialog, 'modal.guitar.chords')
   const [upcoming, setUpcoming] = useState(false)
   const available = CHORDS.filter((item) => statuses[item.id] !== 'locked')
   const close = () => {

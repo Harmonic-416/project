@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
+import { useUsageModal } from '../../usage/useUsage.js'
 
 export default function Welcome({ onChoice, onDismiss }) {
   const dialog = useRef(null)
+  useUsageModal('modal.welcome')
   useEffect(() => {
     const node = dialog.current
     node.showModal()
