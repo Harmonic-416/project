@@ -11,5 +11,6 @@ for tool in node npm ffmpeg yt-dlp; do
 done
 npm --prefix ../../app ci --omit=dev --ignore-scripts --no-audit --no-fund
 npm --prefix ../../app install --no-save --no-audit --no-fund @tensorflow/tfjs-backend-wasm@3.21.0
-npm install --no-audit --no-fund
+# The CUDA build of onnxruntime-node 1.21 is gone from GitHub (404), and the worker runs on the CPU anyway.
+npm install --no-audit --no-fund --onnxruntime-node-install-cuda=skip
 echo "ready: put SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in ~/.config/harmonic-arranger.env, then ./run.sh"
