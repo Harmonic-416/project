@@ -10,6 +10,7 @@ import SocialFriends from './SocialFriends.jsx'
 import SocialProfile from './SocialProfile.jsx'
 import { useHomeData } from '../home/useHomeData.js'
 import { PeopleIcon } from './socialIcons.jsx'
+import { useUsageScreen } from '../../usage/useUsage.js'
 
 const PARTS = ['profile', 'friends']
 
@@ -27,6 +28,7 @@ function SocialTab({ auth, onNavigate, inviteCode, onInviteDone }) {
   // The banner outlives the pending invite, so its result stays readable
   // after App has forgotten the code.
   const [inviteShown, setInviteShown] = useState(inviteCode)
+  useUsageScreen('social')
 
   return (
     <div className="home-page social-page">

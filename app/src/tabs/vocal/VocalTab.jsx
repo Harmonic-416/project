@@ -67,6 +67,8 @@ import MySongs from '../../ui/MySongs.jsx'
 import { VOICINGS } from './arrange/arrange.js'
 import { readPartNotes, songKey, transposeMusicXml } from './transpose/transposeXml.js'
 import { useSongTranspose } from './transpose/useSongTranspose.js'
+import { vocalScreen } from '../../usage/usageScreens.js'
+import { useUsageScreen } from '../../usage/useUsage.js'
 
 const FORMAT_LABEL = { midi: 'MIDI', musicxml: 'MusicXML', mxl: 'MXL', musescore: 'MuseScore' }
 const NO_SCHEDULE = []
@@ -877,6 +879,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
   // Learn: the capsule bar (and its colour) says so.
   const inLevelSong = section === 'songs' && view === 'detail' && returnTo === 'learn'
   const shownSection = inLevelSong ? 'learn' : section
+  useUsageScreen(vocalScreen(section, view))
 
   const openSection = (next) => {
     if (next !== section) setStartOnWarmUp(false)

@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+import { act, cleanup, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The tracker wired to the page through the two hooks: signed out nothing is
+// counted or sent, Do Not Track turns it off, sign-in counts and sign-out
+// sends the rest as the user who was signed in.
+const sent = vi.hoisted(() => ({ rpc: [], keepalive: [] }))
+vi.mock('../src/lib/supabaseClient.js', () => ({
+  supabase: { cloud: true },
+  supabaseConfig: { url: 'http://local.test', anonKey: 'anon' },
+  isCloudConfigured: true,
+}))
+vi.mock('@backend/usage', async (importOriginal) => ({
+  ...(await importOriginal()),
+  recordUsage: vi.fn(async (_client, entry) => { sent.rpc.push(entry) }),
+  recordUsageKeepalive: vi.fn(async (target, entry) => { sent.keepalive.push({ token: target.accessToken, ...entry }) }),
+}))
+
+const { useUsageScreen, useUsageTracking } = await import('../src/usage/useUsage.js')
+
+function Probe({ auth, screen }) {
+  useUsageTracking(auth)
+  useUsageScreen(screen)
+  return null
+}
+
+const signedIn = (id, token = `token-${id}`) => ({ user: { id }, session: { access_token: token } })
+const signedOut = { user: null, session: null }
+
+function setVisibility(state) {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+const touch = () => window.dispatchEvent(new Event('pointerdown'))
+
+describe('usage hooks', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-30T15:00:00Z'))
+    sent.rpc.length = 0
+    sent.keepalive.length = 0
+    Object.defineProperty(navigator, 'doNotTrack', { configurable: true, get: () => null })
+    setVisibility('visible')
+  })
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+  })
+
+  it('signed out: nothing is counted or sent', async () => {
+    const view = render(<Probe auth={signedOut} screen="home" />)
+    for (let i = 0; i < 10; i += 1) {
+      act(() => { vi.advanceTimersByTime(30_000); touch() })
+    }
+    setVisibility('hidden')
+    window.dispatchEvent(new Event('pagehide'))
+    view.rerender(<Probe auth={signedOut} screen="social" />)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(sent.rpc).toEqual([])
+    expect(sent.keepalive).toEqual([])
+  })
+
+  it('Do Not Track: nothing is sent while signed in', async () => {
+    Object.defineProperty(navigator, 'doNotTrack', { configurable: true, get: () => '1' })
+    render(<Probe auth={signedIn('u-dnt')} screen="vocal.learn" />)
+    for (let i = 0; i < 6; i += 1) {
+      act(() => { vi.advanceTimersByTime(30_000); touch() })
+    }
+    setVisibility('hidden')
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(sent.rpc).toEqual([])
+    expect(sent.keepalive).toEqual([])
+  })
+
+  it('signed in: counts, flushes on hide with keepalive, and sign-out sends the rest as that user', async () => {
+    const view = render(<Probe auth={signedIn('u1')} screen="guitar.tuner" />)
+    act(() => { vi.advanceTimersByTime(20_000); touch() })
+    setVisibility('hidden')
+    expect(sent.keepalive).toEqual([{ token: 'token-u1', screen: 'guitar.tuner', seconds: 20, visit: true }])
+
+    setVisibility('visible')
+    view.rerender(<Probe auth={signedIn('u1')} screen="guitar.learn" />)
+    act(() => { vi.advanceTimersByTime(10_000); touch() })
+    view.rerender(<Probe auth={signedOut} screen="guitar.learn" />)
+    expect(sent.keepalive.at(-1)).toEqual({ token: 'token-u1', screen: 'guitar.learn', seconds: 10, visit: true })
+
+    // Signed out again: further time and events go nowhere.
+    const before = sent.rpc.length + sent.keepalive.length
+    act(() => { vi.advanceTimersByTime(120_000); touch() })
+    setVisibility('hidden')
+    window.dispatchEvent(new Event('pagehide'))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(sent.rpc.length + sent.keepalive.length).toBe(before)
+  })
+})

@@ -109,6 +109,12 @@ function AccountCard({ user, onSignOut, notice }) {
         <p className="account-card__hint">Connect both to sign in either way and keep one account.</p>
       </div>
 
+      <p className="account-card__hint account-card__usage">
+        While you’re signed in, Harmonic records how long you spend on each screen each day, tied to this account,
+        so the team can see whether the app gets used. Nothing else about your visits is kept, and nothing is
+        recorded if your browser sends Do Not Track or Global Privacy Control.
+      </p>
+
       {message && (
         <p className="account-card__error" role="alert">
           {message}

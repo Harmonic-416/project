@@ -14,6 +14,7 @@ import MyFilesSection, { FilesSummary } from './MyFilesSection.jsx'
 import { ContinuePractice, WorkingOnCards } from './ProgressSection.jsx'
 import { InboxSection, SentSection } from './SharedSection.jsx'
 import { useHomeData } from './useHomeData.js'
+import { useUsageScreen } from '../../usage/useUsage.js'
 
 const PARTS = ['friends', 'inbox', 'sent', 'recent', 'latest']
 const ACTIVITY_SHOWN = 2
@@ -49,6 +50,7 @@ function HomeTab({ auth, onNavigate, onOpenAttempt, onOpenFile, onImportScore, o
 
   const signedIn = Boolean(configured && ready && user)
   const [accountOpen, setAccountOpen] = useState(Boolean(notice))
+  useUsageScreen('home')
 
   // The account chip opens a page of its own (back goes to Home).
   if (signedIn && accountOpen) {

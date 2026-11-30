@@ -11,6 +11,8 @@ import LearnTab from './learn/LearnTab.jsx'
 import TuneUpPrompt from './tuner/TuneUpPrompt.jsx'
 import { createTuningWatch, dismissTunePrompt, isTunePromptDismissed, isTunedThisSession } from './tuner/tuneSession.js'
 import { TuningReportContext } from './tuner/tuningReport.js'
+import { guitarScreen } from '../../usage/usageScreens.js'
+import { useUsageScreen } from '../../usage/useUsage.js'
 
 // alphaTab is ~1 MB: only download it when the song view is opened.
 const GuitarSong = lazy(() => import('./song/GuitarSong.jsx'))
@@ -57,6 +59,9 @@ function GuitarTab({
   const [dismissed, setDismissed] = useState(isTunePromptDismissed)
   const [watch] = useState(() => createTuningWatch())
   const [drift, setDrift] = useState(null)
+
+  // Songs reports its own screen (GuitarSong): library, song, sessions or shared.
+  useUsageScreen(guitarScreen(view))
 
   const report = useCallback((cents) => setDrift(watch.push(cents)), [watch])
 
