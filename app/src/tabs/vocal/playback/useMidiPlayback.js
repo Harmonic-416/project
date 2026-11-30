@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import * as Tone from 'tone'
 import { countIn } from '../../../audio/metronome/beats.js'
 import { createClick } from '../../../audio/metronome/click.js'
-import { getScoreSeconds, scoreTicks, setScoreSeconds, setTempoRate } from './scoreClock.js'
+import { createAudibleClock, getScoreSeconds, scoreTicks, setScoreSeconds, setTempoRate } from './scoreClock.js'
 
 const NO_BEATS = []
 const METRONOME_OFF = { on: false, volume: 0, countIn: false }
@@ -10,10 +10,12 @@ const METRONOME_OFF = { on: false, volume: 0, countIn: false }
 const COUNT_IN_LEAD_SECONDS = 0.1
 
 /**
- * Drives Tone.Transport playback of a converted MIDI piece and keeps an
- * OSMD cursor (via `sheetMusicRef.current.{next,reset,show}`) stepping in
- * lockstep. `playbackSchedule` and `cursorTimestamps` must come from the
- * same midiToMusicXml() call so the two clocks can't drift apart.
+ * Drives Tone.Transport playback of a converted MIDI piece and the score's
+ * playhead (`sheetMusicRef.current.{glide,setTime,show}`): while playing or
+ * counting in, the line follows the audible Transport position every frame
+ * (scoreClock.createAudibleClock), so it glides with the music at any tempo
+ * and can't drift from it. `playbackSchedule` and `cursorTimestamps` must
+ * come from the same score model so the line and the notes share one clock.
  *
  * `minDuration` keeps playback running to the end of the score when the
  * schedule leaves the last notes out (practising with the other parts only).
@@ -22,6 +24,9 @@ const COUNT_IN_LEAD_SECONDS = 0.1
  * Transport while `metronome.on`, and with `metronome.countIn` every Play
  * first counts in one bar on the audio clock, then starts the Transport —
  * state is 'counting' until then, so nothing reads the count-in as score time.
+ *
+ * A passage (practice/vocalPassage.js) bounds play, stop and seek; `play({ countIn: true })`
+ * counts in even with the metronome's count-in off, for a start in the middle of the song.
  *
  * Tempo (F37): `rate` (0.5–1) scales the Transport's bpm, so notes, cursor
  * and clicks slow down together while every time in and out of this hook
@@ -107,15 +112,6 @@ export function useMidiPlayback({
     click.setVolume(metronomeRef.current.volume)
     clickRef.current = click
 
-    // Step 0 is the cursor's resting position after reset(); every later
-    // onset advances it one step. Transport callbacks fire `lookAhead`
-    // (~100 ms) before the audio, so the DOM step is deferred to the exact
-    // audio time via Tone's draw scheduler.
-    const cursorIds = cursorTimestamps.slice(1).map((t) =>
-      Tone.Transport.schedule((time) => {
-        Tone.getDraw().schedule(() => sheetMusicRef.current?.next(), time)
-      }, scoreTicks(t)),
-    )
     // Every beat is scheduled; whether it clicks is read at play time, so
     // turning the metronome on or off never rebuilds (or stops) playback.
     const beatIds = beats.map((b) =>
@@ -125,7 +121,7 @@ export function useMidiPlayback({
         Tone.getDraw().schedule(() => flash(b.downbeat), time)
       }, scoreTicks(b.time)),
     )
-    scheduledIdsRef.current = [...cursorIds, ...beatIds]
+    scheduledIdsRef.current = beatIds
 
     sheetMusicRef.current?.reset()
 
@@ -145,15 +141,8 @@ export function useMidiPlayback({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playbackSchedule, cursorTimestamps, beats])
 
-  /** Put the cursor on the step sounding at `time` (score seconds), without touching the Transport. */
-  const cursorTo = useCallback(
-    (time) => {
-      const stepIndex = cursorTimestamps.filter((t) => t <= time).length - 1
-      sheetMusicRef.current?.reset()
-      for (let i = 0; i < stepIndex; i += 1) sheetMusicRef.current?.next()
-    },
-    [cursorTimestamps, sheetMusicRef],
-  )
+  /** Put the playhead at `time` (score seconds), without touching the Transport. */
+  const cursorTo = useCallback((time) => sheetMusicRef.current?.setTime(time), [sheetMusicRef])
 
   // A passage on repeat ({ start, end, label } in score seconds), on the one
   // Transport: notes, cursor and metronome all wrap together. Cleared when
@@ -171,7 +160,9 @@ export function useMidiPlayback({
     Tone.Transport.loopEnd = scoreTicks(range.end)
     Tone.Transport.loop = true
   }, [])
-  const play = useCallback(async ({ repeat = passage?.loop, preview = false } = {}) => {
+  // `countIn: true` counts in a bar even with the metronome's count-in off: starting in the
+  // middle of a song (a selected passage) needs the beat before the first note.
+  const play = useCallback(async ({ repeat = passage?.loop, preview = false, countIn: forceCountIn = false } = {}) => {
     if (!playbackSchedule.length || countInRef.current) return
     await Tone.start()
     // With a passage on repeat, Play starts inside it.
@@ -186,7 +177,7 @@ export function useMidiPlayback({
       }
     }
     sheetMusicRef.current?.show()
-    const lead = metronomeRef.current.countIn ? countIn(beats, getScoreSeconds()) : null
+    const lead = metronomeRef.current.countIn || forceCountIn ? countIn(beats, getScoreSeconds()) : null
     if (!lead || !clickRef.current) {
       Tone.Transport.start()
       setState('playing')
@@ -244,8 +235,21 @@ export function useMidiPlayback({
       cursorTo(clamped)
       setPosition(clamped)
     },
-    [cursorTo, duration],
+    [cursorTo, passageStart, passageEnd],
   )
+
+  // A newly picked passage puts the Transport and the playhead on its first
+  // bar while nothing is playing, so the line shows where Play / Sing will
+  // start and waits there through the count-in. (Picking stops playback
+  // first, but that stop still sees the previous passage.) Declared after the
+  // rebuild above, so a passage that arrives with a new score lands too.
+  const hasPassage = Boolean(passage)
+  useEffect(() => {
+    if (!hasPassage || countInRef.current || Tone.Transport.state === 'started') return
+    setScoreSeconds(passageStart)
+    cursorTo(passageStart)
+    setPosition(passageStart)
+  }, [hasPassage, passageStart, playbackSchedule, cursorTimestamps, beats, cursorTo])
 
   useEffect(() => () => setLoop(null), [cursorTimestamps, setLoop])
   useEffect(() => {
@@ -254,6 +258,13 @@ export function useMidiPlayback({
     Tone.Transport.on('loop', onLoop)
     return () => Tone.Transport.off('loop', onLoop)
   }, [loop, cursorTo])
+
+  // The playhead follows the audible Transport from the first count-in click
+  // (it waits at the start until the Transport starts) until a pause or stop.
+  useEffect(() => {
+    if (state !== 'playing' && state !== 'counting') return undefined
+    return sheetMusicRef.current?.glide(createAudibleClock())
+  }, [state, sheetMusicRef])
 
   // Drive the position readout (for the scrub bar) while playing.
   useEffect(() => {

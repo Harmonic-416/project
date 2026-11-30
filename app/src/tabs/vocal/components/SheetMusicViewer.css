@@ -15,3 +15,38 @@
 
 /* The other parts' notes step back so the singer's own line (on top) is the one the eye follows. */
 .sheet-note--other-part { opacity: 0.4; }
+
+/* Picking bars on the score (SheetMusicViewer.jsx): the selection is shaded and named, the bar under the mouse lit. */
+.sheet-music-viewer--selectable { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.sheet-selection,
+.sheet-hover {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+}
+.sheet-selection[hidden],
+.sheet-hover[hidden] { display: none; }
+.sheet-selection {
+  z-index: 1;
+  background: color-mix(in srgb, var(--v-sky, currentColor) 16%, transparent);
+  border-inline: 2px solid var(--v-sky, currentColor);
+  mix-blend-mode: multiply;
+}
+.sheet-selection::before {
+  content: attr(data-label);
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  padding: 1px 8px;
+  border-radius: var(--v-radius-pill, 999px);
+  background: var(--v-sky, currentColor);
+  color: white; /* on the sky tag, over the always-white paper */
+  font-family: var(--v-font-display, inherit);
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
+  mix-blend-mode: normal;
+}
+.sheet-hover {
+  background: color-mix(in srgb, var(--v-sky, currentColor) 8%, transparent);
+}

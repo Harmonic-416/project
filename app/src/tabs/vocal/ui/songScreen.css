@@ -428,17 +428,114 @@
   cursor: pointer;
 }
 
+/* The practice passage (VocalPassagePicker.jsx): what is selected and what to do with it, between the score and the player. */
 .v-passage {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1rem;
-  margin: 0 0 0.75rem;
-  min-inline-size: 0;
+  gap: var(--v-s2) var(--v-s3);
+  padding: var(--v-s2) var(--v-s3);
+  border: 2px solid var(--v-border);
+  border-radius: var(--v-radius-lg);
+  background: var(--v-card);
+  font-size: 0.9rem;
 }
-
-.v-passage label {
+.v-passage--active {
+  border-color: var(--v-sky);
+  background: color-mix(in srgb, var(--v-sky-soft) 70%, var(--v-card));
+}
+.v-passage__state { display: inline-flex; align-items: center; gap: var(--v-s2); min-width: 0; }
+.v-passage__state b { font-family: var(--v-font-display); font-size: 1.05rem; }
+.v-passage__hint { color: var(--v-muted); }
+.v-passage__badge {
+  padding: 1px 8px;
+  border-radius: var(--v-radius-pill);
+  background: var(--v-sky);
+  color: var(--v-card);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.v-passage__range {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--v-s2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.v-passage__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.v-passage__range label { display: inline-flex; align-items: center; gap: 6px; color: var(--v-muted); font-weight: 700; }
+.v-passage__range select {
+  min-height: 36px;
+  padding: 2px 6px;
+  border: 2px solid var(--v-border);
+  border-radius: var(--v-radius-sm);
+  background: var(--v-card);
+  color: var(--v-text);
+  font: inherit;
+  font-weight: 700;
+}
+.v-passage__actions { display: inline-flex; flex-wrap: wrap; gap: var(--v-s2); margin-left: auto; }
+.v-passage__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 2px solid var(--v-border);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-card);
+  color: var(--v-text);
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.v-passage__btn:hover:not(:disabled) { border-color: var(--v-sky); }
+.v-passage__btn[aria-pressed='true'] { border-color: var(--v-sky); background: var(--v-sky); color: var(--v-card); }
+.v-passage__btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.v-passage__btn--clear { width: 36px; padding: 0; justify-content: center; }
+.v-passage__btn:focus-visible,
+.v-passage__range select:focus-visible,
+.v-saved__chip:focus-visible,
+.v-saved__more:focus-visible,
+.vocal-frame .record-panel__button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--v-sky) 55%, transparent);
+  outline-offset: 2px;
+}
+.v-passage__notice { margin: 0; color: var(--v-bad-dark); font-weight: 700; }
+
+/* This song's saved sections (SavedSectionChips.jsx). */
+.v-saved { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-s2); font-size: 0.85rem; }
+.v-saved__label { display: inline-flex; align-items: center; gap: 4px; color: var(--v-muted); font-weight: 800; }
+.v-saved__chip,
+.v-saved__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 2px 10px;
+  border: 2px solid var(--v-border);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-card);
+  color: var(--v-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.v-saved__chip small { color: var(--v-muted); font-weight: 700; }
+.v-saved__chip[aria-pressed='true'] { border-color: var(--v-sky); background: var(--v-sky-soft); }
+.v-saved__chip:disabled { opacity: 0.55; cursor: not-allowed; }
+.v-saved__more { border-style: dashed; color: var(--v-primary-dark); }
+
+@media (max-width: 480px) {
+  .v-passage__actions { margin-left: 0; }
 }

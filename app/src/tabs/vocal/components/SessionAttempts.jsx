@@ -1,10 +1,17 @@
 import { loadSongBars, loadSongLine, missedBars, takeFeedback } from '../practice/songBars.js'
+import { spotLabel } from '../practice/takeSummary.js'
 import { Trash2 } from 'lucide-react'
 import AttemptShare from './AttemptShare.jsx'
 import { useEffect, useRef, useState } from 'react'
 import './SessionAttempts.css'
 import { deleteAttemptRecording, getAttemptSamples, getRecordingUrl, saveAttemptFeedback } from '@backend/practiceSessions'
-import { RUN_MODE_LABEL, attemptNotesLine, attemptTime, budgetOf, debounce, formatBytes } from '../practice/practiceSession.js'
+import { RUN_MODE_LABEL, attemptNotesLine, attemptTime, budgetOf, debounce, formatBytes, isPassageAttempt, passageBars } from '../practice/practiceSession.js'
+
+/** "Bars 5–8 only" for a passage take, or "Passage only" where this device doesn't know the song's bars. */
+function passageName(attempt) {
+  const bars = passageBars(attempt.verdicts, loadSongBars(attempt, attempt.verdicts.length))
+  return bars ? `${spotLabel(bars.first, bars.last)} only` : 'Passage only'
+}
 
 const AUTOSAVE_MS = 600
 const RATINGS = [1, 2, 3, 4, 5]
@@ -201,6 +208,9 @@ export function AttemptRow({ attempt, index, supabase, onChange, onRecordingDele
     }
   }, [attempt.id, attempt.verdicts, attempt.mode, attempt, supabase])
 
+  // A take of selected bars says which, so its score isn't read as the song's.
+  const passage = isPassageAttempt(attempt) ? passageName(attempt) : null
+
   const missed = Array.isArray(attempt.verdicts)
     ? missedBars(attempt.verdicts, loadSongBars(attempt, attempt.verdicts.length), allSpots ? Infinity : undefined)
     : null
@@ -217,6 +227,7 @@ export function AttemptRow({ attempt, index, supabase, onChange, onRecordingDele
           {attemptTime(attempt.created_at)}
           {attempt.mode ? ` · ${RUN_MODE_LABEL[attempt.mode] ?? attempt.mode}${attempt.easy ? ' (Easy)' : ''}` : ''}
           {attempt.part_name ? ` · ${attempt.part_name}` : ''}
+          {passage ? ` · ${passage}` : ''}
           {attempt.recording_bytes ? ` · ${formatBytes(attempt.recording_bytes)}` : ''}
         </span>
         <span className="attempt-row__rating" role="radiogroup" aria-label="Rate this attempt">

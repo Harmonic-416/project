@@ -12,8 +12,11 @@ function formatTime(seconds) {
  * tempo, F37) turns them into the time the listener actually waits, so the
  * readout shows real time at a slowed tempo; leave it out when the player
  * already reports real time (alphaTab).
+ *
+ * `rangeLabel` ("bars 5–8") names a selected passage on the Play button, so
+ * it says what it will play.
  */
-function PlaybackControls({ state, position, duration, startTime = 0, rate = 1, onPlay, onPause, onStop, onSeek, disabled, seekOnInput = false }) {
+function PlaybackControls({ state, position, duration, startTime = 0, rate = 1, onPlay, onPause, onStop, onSeek, disabled, seekOnInput = false, rangeLabel = null }) {
   // 'counting' is the metronome's count-in before playback starts.
   const counting = state === 'counting'
   const isPlaying = state === 'playing' || counting
@@ -28,6 +31,7 @@ function PlaybackControls({ state, position, duration, startTime = 0, rate = 1, 
         disabled={disabled}
       >
         {isPlaying ? 'Pause' : 'Play'}
+        {!isPlaying && rangeLabel && <span className="playback-controls__range"> {rangeLabel}</span>}
       </button>
       <button
         type="button"

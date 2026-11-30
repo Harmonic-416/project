@@ -1,0 +1,42 @@
+/*
+ * The score playhead (scorePlayhead.js): a thin line across the system being played,
+ * moved only by transform. The score is engraved black on white paper in both
+ * themes, so the line takes the deep shade of the theme accent (the colour of the
+ * 3D buttons' lip), which reads on that paper in light and dark mode alike; the
+ * plain accent turns pale in dark mode.
+ */
+.score-playhead {
+  --score-playhead-colour: var(--v-accent-dark, var(--v-accent));
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px; /* centred on the notehead */
+  border-radius: 1px;
+  background: var(--score-playhead-colour);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+  contain: strict;
+  transition: opacity 120ms ease-out;
+}
+
+.score-playhead--visible { opacity: 0.9; }
+
+/* Stepping by note (Wait for me, a seek): a short slide instead of a jump. */
+.score-playhead--easing {
+  transition: transform 180ms cubic-bezier(0.2, 0.7, 0.3, 1), opacity 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .score-playhead,
+  .score-playhead--easing { transition: none; }
+}
+
+/* The note cue: the singer's notes under the line take its colour while it plays.
+   Zero specificity (:where), so every practice mark (PracticeModes.css) wins. */
+:where(.score-playhead-note) :where(path, rect) {
+  fill: var(--v-accent-dark, var(--v-accent));
+  stroke: var(--v-accent-dark, var(--v-accent));
+}

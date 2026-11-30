@@ -71,3 +71,28 @@ it('maps pickup and final bars using their score boundaries and rejects unavaila
   expect(vocalPassage(bars, { first: 2, last: 2 }, 4.5)).toMatchObject({ start: 2.5, end: 4.5 })
   expect(vocalPassage(bars, { first: 2, last: 4 }, 4.5)).toBeNull()
 })
+it('puts the Transport and the playhead on a newly picked passage while stopped, even one the stop before it did not know', () => {
+  const bars = [{ number: 1, time: 0 }, { number: 2, time: 2 }, { number: 3, time: 4 }, { number: 4, time: 6 }]
+  const notes = bars.map(({ time }) => ({ time, duration: 0.5, pitches: [60] }))
+  const cursor = bars.map(({ time }) => time)
+  const setTime = vi.fn()
+  const sheetMusicRef = { current: { setTime, reset() {}, show() {}, glide: () => () => {} } }
+  const props = (selection) => ({
+    playbackSchedule: notes, cursorTimestamps: cursor, sheetMusicRef,
+    minDuration: 8, passage: vocalPassage(bars, selection, 8),
+  })
+  const { result, rerender } = renderHook((p) => useMidiPlayback(p), { initialProps: props({ first: 3, last: 4 }) })
+  expect(Tone.Transport.ticks).toBe(Number.parseInt(scoreTicks(4), 10))
+  expect(setTime).toHaveBeenLastCalledWith(4)
+  // Picking bars 2–4 stops first (with the old passage: back to bar 3), then lands on bar 2.
+  act(() => result.current.stop())
+  rerender(props({ first: 2, last: 4 }))
+  expect(Tone.Transport.ticks).toBe(Number.parseInt(scoreTicks(2), 10))
+  expect(setTime).toHaveBeenLastCalledWith(2)
+  expect(result.current.position).toBe(2)
+  // Clearing the selection leaves the line where it is.
+  setTime.mockClear()
+  rerender(props(null))
+  expect(setTime).not.toHaveBeenCalled()
+  expect(Tone.Transport.ticks).toBe(Number.parseInt(scoreTicks(2), 10))
+})
