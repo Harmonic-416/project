@@ -23,6 +23,9 @@ const COUNT_IN_LEAD_SECONDS = 0.1
  * first counts in one bar on the audio clock, then starts the Transport —
  * state is 'counting' until then, so nothing reads the count-in as score time.
  *
+ * A passage (practice/vocalPassage.js) bounds play, stop and seek; `play({ countIn: true })`
+ * counts in even with the metronome's count-in off, for a start in the middle of the song.
+ *
  * Tempo (F37): `rate` (0.5–1) scales the Transport's bpm, so notes, cursor
  * and clicks slow down together while every time in and out of this hook
  * (position, duration, seek) stays in score seconds (see scoreClock.js).
@@ -171,7 +174,9 @@ export function useMidiPlayback({
     Tone.Transport.loopEnd = scoreTicks(range.end)
     Tone.Transport.loop = true
   }, [])
-  const play = useCallback(async ({ repeat = passage?.loop, preview = false } = {}) => {
+  // `countIn: true` counts in a bar even with the metronome's count-in off: starting in the
+  // middle of a song (a selected passage) needs the beat before the first note.
+  const play = useCallback(async ({ repeat = passage?.loop, preview = false, countIn: forceCountIn = false } = {}) => {
     if (!playbackSchedule.length || countInRef.current) return
     await Tone.start()
     // With a passage on repeat, Play starts inside it.
@@ -186,7 +191,7 @@ export function useMidiPlayback({
       }
     }
     sheetMusicRef.current?.show()
-    const lead = metronomeRef.current.countIn ? countIn(beats, getScoreSeconds()) : null
+    const lead = metronomeRef.current.countIn || forceCountIn ? countIn(beats, getScoreSeconds()) : null
     if (!lead || !clickRef.current) {
       Tone.Transport.start()
       setState('playing')
@@ -244,7 +249,7 @@ export function useMidiPlayback({
       cursorTo(clamped)
       setPosition(clamped)
     },
-    [cursorTo, duration],
+    [cursorTo, passageStart, passageEnd],
   )
 
   useEffect(() => () => setLoop(null), [cursorTimestamps, setLoop])

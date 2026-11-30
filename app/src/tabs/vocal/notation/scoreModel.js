@@ -66,6 +66,7 @@ export function extractScoreModel(osmd, { sourceNotes } = {}) {
         numerator: signature?.Numerator ?? 4,
         denominator: signature?.Denominator ?? 4,
         bpm,
+        sourceIndex: iterator.CurrentMeasureIndex, // which printed measure, for finding the bar on screen
       })
     }
 
@@ -125,10 +126,16 @@ export function extractScoreModel(osmd, { sourceNotes } = {}) {
 /**
  * Each measure's start time and the number printed over it: a short first
  * measure is a pickup, numbered 0 the way the rendered score numbers it, so
- * "bar 9" in a summary is the bar labelled 9 on screen.
+ * "bar 9" in a summary is the bar labelled 9 on screen. `sourceIndex` is
+ * the printed measure it plays (repeats play one twice), so a click on the
+ * score can be turned into a bar (components/SheetMusicViewer.jsx).
  */
 export function barNumbers(measures) {
   const first = measures[0]
   const pickup = first && first.length > 0 && first.length < first.numerator / first.denominator - 1e-6
-  return measures.map((measure, index) => ({ time: measure.time, number: pickup ? index : index + 1 }))
+  return measures.map((measure, index) => ({
+    time: measure.time,
+    number: pickup ? index : index + 1,
+    ...(Number.isInteger(measure.sourceIndex) ? { sourceIndex: measure.sourceIndex } : {}),
+  }))
 }

@@ -39,3 +39,14 @@
   white-space: nowrap;
   text-align: right;
 }
+
+/* The selected passage on the Play button ("Play bars 5–8"); phones keep the short word. */
+.playback-controls__range { white-space: nowrap; }
+@media (max-width: 480px) {
+  .playback-controls__range { display: none; }
+}
+
+.playback-controls__button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--v-primary, currentColor) 50%, transparent);
+  outline-offset: 2px;
+}
