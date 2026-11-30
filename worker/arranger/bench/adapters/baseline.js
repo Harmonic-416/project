@@ -70,19 +70,21 @@ export function scoreOrigin(analysis) {
 
 const plain = (key, value) => (ArrayBuffer.isView(value) ? Array.from(value) : value)
 
-export async function run(ctx, { audioPath, title, voicings, analysisFile = null, reuseAnalysis = false }) {
+/** `pipeline` (optional): more of arrangeAudio's options, for adapters built on this one. */
+export async function run(ctx, { audioPath, title, voicings, analysisFile = null, reuseAnalysis = false }, pipeline = {}) {
   const stages = {}
   let analysis = null
   if (reuseAnalysis && analysisFile && existsSync(analysisFile)) {
     analysis = JSON.parse(readFileSync(analysisFile, 'utf8'))
   } else {
-    if (!ctx.models) ctx.models = await loadModels({ cacheDir: ctx.cacheDir })
+    if (!ctx.models) ctx.models = await loadModels({ cacheDir: ctx.cacheDir, pitch: Boolean(ctx.pitch) })
     let t = Date.now()
     const audio = await decodeFile(audioPath)
     stages.decode = Date.now() - t
     let current = null
     let since = Date.now()
     await arrangeAudio(audio, {
+      ...pipeline,
       models: ctx.models,
       toModelRate,
       voicing: voicings[0],
