@@ -114,6 +114,22 @@ describe('My songs on a Songs page', () => {
   })
 })
 
+describe('My songs inside one song list', () => {
+  it('reports the songs it lists, puts an action under each card and can leave out the kept line', async () => {
+    listMyFiles.mockResolvedValue([device('here', 'my_tune.musicxml')])
+    listMyFileRecords.mockResolvedValue([record('here', 'my_tune.musicxml'), record('cloud', 'Northern Downpour.mscz')])
+    const listed = vi.fn()
+    render(
+      <MySongs instrument="voice" userId="me" onOpen={() => {}} emptyText="None yet." showKept={false} onListed={listed}
+        renderAction={(file) => <button type="button">{`Rehearsals of ${file.id}`}</button>} />,
+    )
+    expect(await screen.findByRole('button', { name: 'Rehearsals of cloud' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Rehearsals of here' })).toBeTruthy()
+    await waitFor(() => expect(listed).toHaveBeenLastCalledWith(expect.arrayContaining(['here', 'cloud'])))
+    expect(screen.queryByText(/private to you/)).toBe(null)
+  })
+})
+
 describe('a song card’s facts for one of your own files', () => {
   it('reads the file’s bytes instead of fetching a url, once per file', async () => {
     const xml = '<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1"><note><pitch><step>C</step><octave>4</octave></pitch></note></measure></part></score-partwise>'

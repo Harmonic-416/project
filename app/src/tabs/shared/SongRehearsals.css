@@ -242,3 +242,36 @@
   outline: 2px solid var(--v-learn);
   outline-offset: 3px;
 }
+
+/* A song card's shared rehearsals (Vocal's one song list): small buttons under
+   the card, so the song appears once and its rehearsals open from it. */
+.song-library__rehearsals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v-s1);
+  margin-top: var(--v-s1);
+}
+
+.song-library__rehearsal-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border: 2px solid var(--v-border);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-card);
+  color: var(--v-text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.song-library__rehearsal-open:hover {
+  border-color: var(--stage, var(--v-border));
+}
+
+.song-library__rehearsal-open:focus-visible {
+  outline: 3px solid var(--v-text);
+  outline-offset: 2px;
+}

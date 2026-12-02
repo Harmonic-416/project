@@ -11,7 +11,7 @@ import { loadRehearsalTrack } from './rehearsalTransport.js'
 import RehearsalScore from './RehearsalScore.jsx'
 import TipAnchor from '../../ui/onboarding/Tip.jsx'
 import { useOnboardingBusy } from '../../ui/onboarding/useOnboarding.js'
-import { shareUrlFor } from '../vocal/share/sharedAttempt.js'
+import { fingerprintBytes, shareUrlFor } from '../vocal/share/sharedAttempt.js'
 import './SongRehearsals.css'
 
 const songTitle = (key) => key === 'ode-to-joy' ? 'Ode to Joy' : key
@@ -22,7 +22,38 @@ const timingMessages = {
   partial_run: 'This take does not cover the full guide.',
 }
 
-export default function SongRehearsals({ supabase, userId, instrument, songs, onSelectSong, renderMeta, tip }) {
+// The score file a rehearsal is for, by fingerprint, when it is a file
+// (0027: rehearsal_song_key is 'file:<fingerprint>' for one; a built-in
+// Ode to Joy is 'ode-to-joy' and a catalog song 'catalog:<id>').
+const rehearsalFingerprint = (row) =>
+  row.source_fingerprint ?? (row.arrangement_key?.startsWith('file:') ? row.arrangement_key.slice(5) : null)
+
+// Each built-in song's fingerprint, read once per page load (the files are a
+// few KB and cached by the service worker). Only needed when a rehearsal is
+// for a file that isn't one of your own songs.
+const builtInPrints = new Map()
+function builtInFingerprint(song) {
+  if (!builtInPrints.has(song.id)) {
+    builtInPrints.set(song.id, fetch(song.url)
+      .then((response) => (response.ok ? response.arrayBuffer() : null))
+      .then((bytes) => (bytes ? fingerprintBytes(bytes) : null))
+      .catch(() => null))
+  }
+  return builtInPrints.get(song.id)
+}
+
+/**
+ * The Songs library and its shared rehearsals: pending invitations to
+ * accept, and an opened rehearsal's workspace in place of the library.
+ *
+ * By default (Guitar) an accepted rehearsal is a card of its own after the
+ * songs. With `attach` (Vocal), a rehearsal is shown on the card of the song
+ * it is for instead, so a song appears once: `leading({ actionFor })` renders
+ * the person's own songs before the built-in ones (actionFor(fingerprint)
+ * gives that song's rehearsal buttons), `claimed` lists their fingerprints,
+ * and only a rehearsal for a song in neither list keeps a card of its own.
+ */
+export default function SongRehearsals({ supabase, userId, instrument, songs, onSelectSong, renderMeta, tip, attach = false, leading = null, claimed = [] }) {
   const [rows, setRows] = useState(null)
   const [opened, setOpened] = useState(() => readRehearsalLink()?.id ?? null)
   const [error, setError] = useState(null)
@@ -67,10 +98,25 @@ export default function SongRehearsals({ supabase, userId, instrument, songs, on
   }
 
   const active = rows?.find((row) => row.id === opened && row.status === 'accepted')
-  const sharedCards = (rows ?? []).filter((row) => row.status === 'accepted').map((row) => ({
+  const accepted = (rows ?? []).filter((row) => row.status === 'accepted')
+  const { matches: builtInFor, printOf } = useBuiltInMatches(attach ? accepted : [], songs, attach ? claimed : [])
+  // With `attach`: a built-in song you also have as your own file (the same
+  // bytes) shows once, as yours; each rehearsal goes to the card of its song
+  // (yours by fingerprint, a built-in by key or fingerprint); the rest keep a card.
+  const yours = (song) => claimed.includes(printOf(song.id))
+  const shownSongs = attach ? songs.filter((song) => !yours(song)) : songs
+  const forYourSong = (row, fingerprint) =>
+    rehearsalFingerprint(row) === fingerprint || printOf(builtInFor.get(row.id)) === fingerprint
+  const loose = attach ? accepted.filter((row) => !claimed.some((print) => forYourSong(row, print)) && !builtInFor.has(row.id)) : accepted
+  const sharedCards = loose.map((row) => ({
     id: row.id, title: row.song_title || songTitle(row.arrangement_key), rehearsal: true,
   }))
   const pending = (rows ?? []).filter((row) => row.status === 'pending')
+  const chips = (list) => <RehearsalButtons rows={list} onOpen={setOpened} />
+  const actionFor = (fingerprint) => chips(accepted.filter((row) => forYourSong(row, fingerprint)))
+  const builtInAction = attach
+    ? (song) => (song.rehearsal ? null : chips(accepted.filter((row) => builtInFor.get(row.id) === song.id)))
+    : null
 
   function close() {
     const url = new URL(window.location.href)
@@ -90,11 +136,15 @@ export default function SongRehearsals({ supabase, userId, instrument, songs, on
           onChanged={() => setRevision((current) => current + 1)} onClose={close} />
       ) : (
         <>
-          <TipAnchor id={tip}><SongLibrary songs={[...songs, ...sharedCards]}
-            onSelectSong={(song) => song.rehearsal ? setOpened(song.id) : onSelectSong(song)}
-            renderMeta={(song) => song.rehearsal
-              ? <span className="song-library__rehearsal-label">Shared rehearsal</span>
-              : renderMeta(song)} /></TipAnchor>
+          <TipAnchor id={tip}>
+            {leading?.({ actionFor })}
+            <SongLibrary songs={[...shownSongs, ...sharedCards]}
+              onSelectSong={(song) => song.rehearsal ? setOpened(song.id) : onSelectSong(song)}
+              renderMeta={(song) => song.rehearsal
+                ? <span className="song-library__rehearsal-label">Shared rehearsal</span>
+                : renderMeta(song)}
+              renderAction={builtInAction} />
+          </TipAnchor>
           {pending.length > 0 && <ul>{pending.map((row) => (
             <li key={row.id}>
               <span>{row.song_title || songTitle(row.arrangement_key)} · {row.creator_name}</span>{' '}
@@ -105,6 +155,53 @@ export default function SongRehearsals({ supabase, userId, instrument, songs, on
         </>
       )}
     </section>
+  )
+}
+
+/**
+ * Which built-in song each rehearsal is for (`matches`: rehearsal id -> song
+ * id), and each built-in song's fingerprint (`printOf(song id)`). The
+ * built-in Ode to Joy matches by its key; any other built-in by its file's
+ * fingerprint. The files are read only when needed: some of your own songs
+ * to compare them with, or a rehearsal for a file that isn't one of yours.
+ */
+function useBuiltInMatches(rows, songs, claimed) {
+  const [byPrint, setByPrint] = useState(() => new Map()) // fingerprint -> song id
+  const wanted = rows
+    .filter((row) => row.arrangement_key !== 'ode-to-joy')
+    .map(rehearsalFingerprint)
+    .filter((print) => print && !claimed.includes(print))
+  const need = wanted.length > 0 || claimed.length > 0
+  useEffect(() => {
+    if (!need) return undefined
+    let current = true
+    Promise.all(songs.map(async (song) => [await builtInFingerprint(song), song.id])).then((pairs) => {
+      if (current) setByPrint(new Map(pairs.filter(([print]) => print)))
+    })
+    return () => { current = false }
+  }, [need, songs])
+  const odeToJoy = songs.find((song) => song.id.startsWith('ode-to-joy'))?.id
+  const matches = new Map()
+  for (const row of rows) {
+    const song = row.arrangement_key === 'ode-to-joy' ? odeToJoy : byPrint.get(rehearsalFingerprint(row))
+    if (song) matches.set(row.id, song)
+  }
+  const prints = new Map([...byPrint].map(([print, id]) => [id, print]))
+  return { matches, printOf: (id) => (id ? prints.get(id) ?? null : null) }
+}
+
+/** A song card's shared rehearsals: one button each, opening its workspace. */
+function RehearsalButtons({ rows, onOpen }) {
+  if (rows.length === 0) return null
+  return (
+    <div className="song-library__rehearsals">
+      {rows.map((row) => (
+        <button key={row.id} type="button" className="song-library__rehearsal-open" onClick={() => onOpen(row.id)}>
+          <AudioLines size="1em" aria-hidden="true" />
+          {rows.length > 1 ? `Shared rehearsal · ${row.creator_name}` : 'Shared rehearsal'}
+        </button>
+      ))}
+    </div>
   )
 }
 
