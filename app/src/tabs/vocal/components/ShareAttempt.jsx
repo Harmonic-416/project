@@ -17,7 +17,7 @@ import { keepSongOnAccount } from '../../home/songSharing.js'
  * it. From here it can also go further:
  *
  *   - Copy link: anyone who signs in with the link can open it.
- *   - Send to friends: it shows up on their Home page, where they can comment.
+ *   - Send to friends: it shows up on their Account page, where they can comment.
  *
  * Only the pitch trace (or, for guitar, the verdict on every note), the
  * score and optionally the recording are stored with the attempt. The song
@@ -212,7 +212,7 @@ function ShareAttempt({
 
   if (!auth.configured) return null
   if (!auth.user) {
-    return <p className="share-attempt__hint">Sign in on the Home tab to save and share this attempt.</p>
+    return <p className="share-attempt__hint">Sign in to save and share this attempt.</p>
   }
   if (!identifiable) return null
 
@@ -274,7 +274,7 @@ function ShareAttempt({
       ? saved.recording_path
         ? 'Saved with your recording.'
         : audioBusy ? 'Attempt saved. Uploading recording…' : 'Attempt saved. Recording pending.'
-      : 'Saved to your Home page.'
+      : 'Saved to your account.'
   const uploadFailed = recordingFailed && includeRecording && saved && !saved.recording_path && !audioBusy
 
   return (
@@ -343,7 +343,7 @@ function ShareAttempt({
             const songKept = ownFile ? await keepSongOnAccount(supabase, song.fingerprint) : true
             await sendAttemptToFriends(supabase, row.id, friends.map((f) => f.user_id))
             setMessage(
-              `Sent to ${namesList(friends.map((f) => f.display_name))}. It’s on their Home page.${
+              `Sent to ${namesList(friends.map((f) => f.display_name))}. It’s on their Account page.${
                 songKept ? '' : ` ${song.title} couldn’t be kept on your account, so they’ll need their own copy of the file.`
               }`,
             )

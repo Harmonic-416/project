@@ -90,7 +90,7 @@ export default function PracticeSectionLibrary({ sections, ready = true, offline
       {offline && <p className="section-lib__notice" role="status">Showing the copy on this device: your account couldn’t be reached.</p>}
       {error && <p className="section-lib__notice section-lib__notice--error" role="alert">{error}</p>}
       {!signedIn && sections.length > 0 && (
-        <p className="section-lib__notice">Kept on this device. Sign in on Home to keep them on your account; they move there when you do.</p>
+        <p className="section-lib__notice">Kept on this device. Sign in to keep them on your account; they move there when you do.</p>
       )}
 
       {!ready && !sections.length ? (

@@ -173,7 +173,7 @@ function MySongs({
       <p className="my-songs__kept">
         {signedIn
           ? 'Kept on your account, private to you. A friend gets a song only with a take you send them.'
-          : 'Kept on this device. Sign in on Home to keep them on your account.'}
+          : 'Kept on this device. Sign in to keep them on your account.'}
       </p>
     </>
   )

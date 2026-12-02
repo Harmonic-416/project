@@ -110,7 +110,7 @@ describe('My songs on a Songs page', () => {
     listMyFiles.mockResolvedValue([device('here', 'Mine.musicxml')])
     render(<MySongs instrument="voice" onOpen={vi.fn()} renderMeta={(song) => <em>meta for {song.title}</em>} emptyText="None yet." />)
     await screen.findByText('meta for Mine')
-    expect(screen.getByText(/Sign in on Home to keep them on your account/)).toBeTruthy()
+    expect(screen.getByText(/Sign in to keep them on your account/)).toBeTruthy()
   })
 })
 
