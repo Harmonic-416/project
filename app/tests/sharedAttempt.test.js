@@ -70,20 +70,20 @@ it('fingerprints identical bytes identically and different bytes differently', a
   expect(await fingerprintBytes(new TextEncoder().encode('MThd two'))).not.toBe(a)
 })
 
-it('builds and reads share links', () => {
+it('builds share links into the Vocal app and reads them', () => {
   const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
   const url = shareUrlFor(id, 'https://harmonic.example')
-  expect(url).toBe(`https://harmonic.example/?attempt=${id}`)
+  expect(url).toBe(`https://harmonic.example/vocal?attempt=${id}`)
   expect(readSharedAttemptId(url)).toBe(id)
   expect(readSharedAttemptId('https://harmonic.example/?attempt=not-an-id')).toBeNull()
   expect(readSharedAttemptId('https://harmonic.example/')).toBeNull()
   expect(readSharedAttemptInstrument(url)).toBe('voice')
 })
 
-it('says in a guitar attempt’s link which tab opens it', () => {
+it('sends a guitar attempt’s link to the Guitar app and still names the instrument', () => {
   const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
   const url = shareUrlFor(id, 'https://harmonic.example', 'guitar')
-  expect(url).toBe(`https://harmonic.example/?attempt=${id}&instrument=guitar`)
+  expect(url).toBe(`https://harmonic.example/guitar?attempt=${id}&instrument=guitar`)
   expect(readSharedAttemptId(url)).toBe(id)
   expect(readSharedAttemptInstrument(url)).toBe('guitar')
   expect(readSharedAttemptInstrument('not a url')).toBe('voice')

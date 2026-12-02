@@ -1,0 +1,12 @@
+{
+  "id": "/vocal",
+  "name": "Harmonic Vocal",
+  "short_name": "Vocal",
+  "description": "Sing your part from sheet music, warm up, and arrange songs for voices.",
+  "start_url": "/vocal",
+  "scope": "/vocal",
+  "display": "standalone",
+  "theme_color": "#128789",
+  "background_color": "#F5F4F0",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

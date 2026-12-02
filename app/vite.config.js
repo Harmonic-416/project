@@ -36,6 +36,30 @@ function basicPitchModel() {
   }
 }
 
+// Harmonic is two apps on one site, each its own page: Vocal at /vocal
+// (vocal.html) and Guitar at /guitar (guitar.html). The bare address
+// (index.html) only forwards to one of them (src/shell/appRoute.js). Vercel
+// maps the clean paths in vercel.json; this does the same for `vite` and
+// `vite preview`.
+const APP_PAGES = { '/vocal': '/vocal.html', '/guitar': '/guitar.html' }
+function appPages() {
+  const rewrite = (req, _res, next) => {
+    const [path, query = ''] = req.url.split('?')
+    const page = APP_PAGES[path.replace(/\/+$/, '')] ?? Object.entries(APP_PAGES).find(([base]) => path.startsWith(`${base}/`))?.[1]
+    if (page) req.url = query ? `${page}?${query}` : page
+    next()
+  }
+  return {
+    name: 'harmonic:app-pages',
+    configureServer(server) {
+      server.middlewares.use(rewrite)
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(rewrite)
+    },
+  }
+}
+
 // The Supabase layer (auth / songs / progress) lives at the repo root in
 // src/lib and is shared with the backend test-suite; the app imports it as
 // `@backend/<module>`. dedupe makes the packages that layer imports resolve
@@ -56,6 +80,15 @@ export default defineConfig({
       listSongFiles('guitar-songs', /\.(gp|gp3|gp4|gp5|gpx|alphatex|atex|musicxml|xml|mxl|mid|midi)$/i),
     ),
   },
+  build: {
+    rollupOptions: {
+      input: {
+        index: fileURLToPath(new URL('./index.html', import.meta.url)),
+        vocal: fileURLToPath(new URL('./vocal.html', import.meta.url)),
+        guitar: fileURLToPath(new URL('./guitar.html', import.meta.url)),
+      },
+    },
+  },
   // ONNX Runtime (Beat This!, src/tabs/guitar/song/transcribe/beats.js) finds
   // its .wasm next to its own module (new URL(…, import.meta.url)); dev
   // pre-bundling moves the module and breaks that, so it's served as is.
@@ -66,6 +99,7 @@ export default defineConfig({
   worker: { format: 'es' },
   plugins: [
     react(),
+    appPages(),
     // Guitar tab rendering + playback. Wires alphaTab's worker/worklet into
     // the build and copies its music font and soundfont into public/font and
     // public/soundfont (gitignored) on every dev start / build.
@@ -76,6 +110,14 @@ export default defineConfig({
       workbox: {
         // OSMD + Tone + supabase-js exceed workbox's 2 MiB precache default.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        // Each app's page is precached as vocal.html / guitar.html and found
+        // by its clean path (/vocal). Its links carry a query (?attempt=,
+        // ?code=, ?error=…), so the match must ignore it; otherwise the
+        // navigation falls back to index.html, whose only job is to forward
+        // to /vocal or /guitar with the same query: a loop. And never fall
+        // back to index.html inside an app, whatever the address.
+        ignoreURLParametersMatching: [/.*/],
+        navigateFallbackDenylist: [/^\/(vocal|guitar)(\/|\.html|$)/],
         // Guitar's player, workers, fonts and built-in scores are precached.
         // Optional transcription models remain deferred, including the
         // after-the-run check (TensorFlow.js + basic-pitch's model), cached the
@@ -121,23 +163,11 @@ export default defineConfig({
           },
         ],
       },
-      manifest: {
-        name: 'Harmonic',
-        short_name: 'Harmonic',
-        description: 'Learn the instrument and the language at the same time.',
-        theme_color: '#128789',
-        background_color: '#F5F4F0',
-        display: 'standalone',
-        start_url: '/',
-        icons: [
-          {
-            src: 'icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any maskable',
-          },
-        ],
-      },
+      // Each app has its own manifest (public/vocal.webmanifest and
+      // public/guitar.webmanifest, linked from its page) with its own id,
+      // name, start_url and scope, so the two install as separate apps. One
+      // service worker at / serves both pages.
+      manifest: false,
     }),
   ],
   server: {

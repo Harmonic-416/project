@@ -67,13 +67,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const INSTRUMENT_PARAM = 'instrument'
 
 /**
- * The share link. A guitar attempt says so in the link, so the app opens
- * the Guitar tab for it before anyone has signed in; a sung attempt's link
- * stays as it always was.
+ * The share link, into the app the attempt belongs to: /vocal for a sung
+ * attempt, /guitar for a guitar one. A guitar link also keeps saying so in its
+ * query, so it still opens Guitar after the bare address forwards it
+ * (shell/appRoute.js), which is how links from before the split keep working.
  */
 export function shareUrlFor(id, origin, instrument = 'voice') {
-  const url = `${origin}/?${ATTEMPT_PARAM}=${id}`
-  return instrument === 'guitar' ? `${url}&${INSTRUMENT_PARAM}=guitar` : url
+  return instrument === 'guitar'
+    ? `${origin}/guitar?${ATTEMPT_PARAM}=${id}&${INSTRUMENT_PARAM}=guitar`
+    : `${origin}/vocal?${ATTEMPT_PARAM}=${id}`
 }
 
 /** The shared-attempt id in a link, or null. */

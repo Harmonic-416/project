@@ -5,10 +5,20 @@ import AttemptThread from './AttemptThread.jsx'
 import { Person } from './FriendsSection.jsx'
 import { namesList, percent, songMeta, timeAgo } from './homeFormat.js'
 import { CommentIcon } from './homeIcons.jsx'
-import { InstrumentArt } from './ProgressSection.jsx'
 import RehearsalOffer from '../shared/RehearsalOffer.jsx'
+import { GuitarIcon, MicIcon } from '../../nav/TabIcons.jsx'
 
 const INSTRUMENT = { guitar: 'Guitar', voice: 'Vocal' }
+
+/** The instrument's picture in a tinted tile (teal for guitar, purple for vocal). */
+function InstrumentArt({ instrument, size = 'small' }) {
+  const Icon = instrument === 'voice' ? MicIcon : GuitarIcon
+  return (
+    <span className={`hp-art hp-art--${instrument === 'voice' ? 'vocal' : 'guitar'} hp-art--${size}`} aria-hidden="true">
+      <Icon />
+    </span>
+  )
+}
 
 /** Attempts friends sent you: open them, and leave feedback. `limit`: only the newest few. */
 export function InboxSection({ inbox, error, myId, limit = null, onOpenAttempt, onChanged }) {
