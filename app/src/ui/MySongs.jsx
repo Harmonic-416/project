@@ -42,6 +42,12 @@ const plainNote = ({ kind = 'loading', children, onRetry, retryLabel = 'Try agai
  *                 device (Vocal passes SongCardMeta); `song.load()` gives its bytes
  *   renderNote    how waiting / empty / error lines look (Guitar passes GuitarFeedback)
  *   emptyText     the one line shown with no songs yet
+ *   renderAction(file)  optional controls under a card, outside its button
+ *                 (Vocal: the song's shared rehearsals, SongRehearsals)
+ *   onListed(ids) optional: told the fingerprints of the songs listed, so a
+ *                 list built around this one can tell which songs are here
+ *   showKept      false hides the "Kept on your account" line, for a page
+ *                 that says where songs are kept elsewhere
  */
 function MySongs({
   instrument,
@@ -54,6 +60,9 @@ function MySongs({
   titleOf = stripExtension,
   icon = <Music size="1.1em" aria-hidden="true" />,
   emptyText,
+  renderAction = null,
+  onListed = null,
+  showKept = true,
 }) {
   const { files, error, update, reload } = useMyFiles(userId, version)
   const [busy, setBusy] = useState(null) // { id, what: 'opening' | 'fetching' }
@@ -85,6 +94,10 @@ function MySongs({
         })),
     [files, instrument, titleOf],
   )
+
+  useEffect(() => {
+    onListed?.(songs.map(({ file }) => file.id))
+  }, [songs, onListed])
 
   if (!myFilesAvailable()) return renderNote({ kind: 'empty', children: 'This browser can’t keep song files, so open yours each time.' })
   if (error) return renderNote({ kind: 'error', children: error, onRetry: reload })
@@ -162,6 +175,7 @@ function MySongs({
             <button type="button" className="my-songs__remove" aria-label={`Remove ${file.name}`} disabled={busy !== null} onClick={() => remove(file)}>
               Remove
             </button>
+            {renderAction?.(file)}
             {problem?.id === file.id && (
               <p className="my-songs__problem" role="alert">
                 {problem.text}
@@ -170,11 +184,11 @@ function MySongs({
           </li>
         ))}
       </ul>
-      <p className="my-songs__kept">
+      {showKept && <p className="my-songs__kept">
         {signedIn
           ? 'Kept on your account, private to you. A friend gets a song only with a take you send them.'
           : 'Kept on this device. Sign in to keep them on your account.'}
-      </p>
+      </p>}
     </>
   )
 }

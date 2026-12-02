@@ -10,7 +10,7 @@ const entries = [
   ['guitar.exercises', 'Guitar exercises', 'Pick an exercise to work on rhythm, recognize chord shapes, or train your ear.', 'open an exercise'],
   ['guitar.tuner', 'Guitar tuner', 'Start the tuner and play one open string at a time. Adjust the string until the reading is centered.', 'start'],
   ['vocal.songs', 'Vocal songs', 'Pick a song from the library, then choose how to practise it.', 'open a song'],
-  ['vocal.song.modes', 'Practice modes', 'Choose Listen to hear the song, Wait for me to sing at your pace, or Trouble spots to find what to repeat. Press Play when you’re ready.', 'play'],
+  ['vocal.song.modes', 'Sing or listen', 'Press Sing to sing along and get a score, or Play to hear the song first. Tap a bar on the score to start from there.', 'play'],
   ['vocal.learn', 'Vocal lessons', 'Open a warm-up or activity to work on your range, pitch, or harmony.', 'open an activity'],
   ['vocal.compose', 'Vocal arranger', 'Turn a score into an arrangement for your voice. Start by choosing a source score.', 'start an arrangement'],
   ['social.overview', 'Social', 'Find friends and see the practice they share with you. Sign in to add a friend or accept an invite.', null],
