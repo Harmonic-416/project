@@ -9,7 +9,7 @@ import { findSection, makeSection, recordPractice, setMastered } from './section
 import { createSectionStore, localSectionId } from './sectionStore.js'
 
 /**
- * The practice library for whoever is using the app (sectionStore.js keeps it
+ * The segment library for whoever is using the app (sectionStore.js keeps it
  * in this browser signed out, on the account signed in). One instance lives
  * in the instrument tab, so the library view, the song screen and the take
  * summary all read and write the same list.

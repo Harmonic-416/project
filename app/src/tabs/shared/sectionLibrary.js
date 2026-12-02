@@ -1,5 +1,5 @@
 /**
- * The practice library (change: add-vocal-segment-library): the bars a singer
+ * The segment library (change: add-vocal-segment-library): the bars a singer
  * keeps coming back to, across every song. A section is saved from a take's
  * trouble spot or from a selection by hand, and every time the singer records
  * exactly that passage again its score joins the section's history, so the

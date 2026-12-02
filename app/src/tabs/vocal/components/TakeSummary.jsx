@@ -10,7 +10,7 @@ import './TakeSummary.css'
  * are judged, so a bass singing a treble line isn't told they're 0% in tune.
  * `children` holds the take's actions (download, clear, share).
  *
- * The spots can go to the practice library (change: add-vocal-segment-library)
+ * The spots can go to the segment library (change: add-vocal-segment-library)
  * with one tap each, or all at once: `spotActions` is { isSaved(spot),
  * save(spot) }. `passageLabel` ("bars 5–8") says the take was of a passage
  * and the score is for those bars only.
@@ -66,7 +66,7 @@ function TakeSummary({ summary, accuracy, octaveAccuracy, dynamicsLine, onLoop, 
                       className="take-summary__hear take-summary__save"
                       disabled={spotActions.isSaved(spot)}
                       onClick={() => spotActions.save(spot)}
-                      aria-label={spotActions.isSaved(spot) ? `${spot.label} is in your practice library` : `Save ${spot.label} to your practice library`}
+                      aria-label={spotActions.isSaved(spot) ? `${spot.label} is in your segment library` : `Save ${spot.label} to your segment library`}
                     >
                       {spotActions.isSaved(spot) ? <BookmarkCheck size="1.1em" aria-hidden="true" /> : <Bookmark size="1.1em" aria-hidden="true" />}{' '}
                       {spotActions.isSaved(spot) ? 'Saved' : 'Save'}
@@ -78,7 +78,7 @@ function TakeSummary({ summary, accuracy, octaveAccuracy, dynamicsLine, onLoop, 
           </ul>
           {unsaved.length > 0 && (
             <p className="take-summary__library">
-              Save a spot to find it in your practice library, with how each try goes.
+              Save a spot to find it in your segment library, with how each try goes.
               {unsaved.length > 1 && (
                 <button type="button" className="take-summary__link" onClick={() => unsaved.forEach((spot) => spotActions.save(spot))}>
                   Save all {unsaved.length}

@@ -112,7 +112,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
   const [sessionsFor, setSessionsFor] = useState(null)
   // Where the sessions view goes back to: the library, or the open song.
   const [sessionsReturnTo, setSessionsReturnTo] = useState('library')
-  // Where the practice library goes back to: the song list, or the open song.
+  // Where the segment library goes back to: the song list, or the open song.
   const [sectionsReturnTo, setSectionsReturnTo] = useState('library')
   // Where the back button goes: a cloud song opens from the search view, a
   // built-in song or an upload from the library view, and a level's song from
@@ -784,7 +784,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
     setArrangement(null)
   }, [playback, returnTo])
 
-  // A saved section, from the practice library: its song opens (or comes back
+  // A saved section, from the segment library: its song opens (or comes back
   // to the front) on its part, in Listen, with its bars selected and on repeat,
   // ready to loop or sing. Found the way Practice sessions finds a song: the
   // catalog by id, a built-in or a file on this device by fingerprint.
@@ -936,11 +936,11 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
             <SongQuickAction
               kind="sections"
               icon={Library}
-              label="Practice library"
+              label="Segment library"
               description={
-                library.sections.length
-                  ? `${library.sections.filter((s) => !s.masteredAt).length} saved section${library.sections.filter((s) => !s.masteredAt).length === 1 ? '' : 's'} to work on`
-                  : 'The bars you save to come back to'
+                library.sections.some((s) => !s.masteredAt)
+                  ? `Practice specific sections · ${library.sections.filter((s) => !s.masteredAt).length} to work on`
+                  : 'Practice specific sections'
               }
               onClick={() => {
                 setSectionsReturnTo('library')
@@ -1004,7 +1004,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
             >
               {toSong ? `← ${notation.title}` : '← Songs'}
             </button>
-            <span className="vocal-tab__song-title">Practice library</span>
+            <span className="vocal-tab__song-title">Segment library</span>
           </div>
           <PracticeSectionLibrary
             title={null}
@@ -1239,7 +1239,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                       setView('sections')
                     }}
                   >
-                    <Library size="1.1em" aria-hidden="true" /> Practice library
+                    <Library size="1.1em" aria-hidden="true" /> Segment library
                   </button>
                 )}
                 <ExportButtons notation={exportable} scoreModel={scoreModel} disabled={!scoreModel} />
