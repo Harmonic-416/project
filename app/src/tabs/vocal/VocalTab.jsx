@@ -37,7 +37,6 @@ import PracticeSessions from './components/PracticeSessions.jsx'
 import PracticeHeaderControls from '../shared/PracticeHeaderControls.jsx'
 import { useVocalProgress } from './feedback/useProgress.js'
 import { currentStreak, practisedToday } from './feedback/progress.js'
-import ModeCards from './ui/ModeCards.jsx'
 import Sheet from './ui/Sheet.jsx'
 import Menu from './ui/Menu.jsx'
 import VocalLearn from './learn/VocalLearn.jsx'
@@ -131,6 +130,10 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
   // A shared attempt being opened: { phase, attempt, error, pendingFile }, where
   // phase is signin | loading | need-file | mismatch | error | open.
   const [shared, setShared] = useState(null)
+  // Vocal practises one way: sing along and get a score ('listen'). The Wait
+  // for me and Trouble spots cards were taken off the song screen (Dec 2026);
+  // their players stay shared with Guitar, and the 'wait' / 'trouble' paths
+  // below are no longer reached from here.
   const [practiceMode, setPracticeMode] = useState('listen') // listen | wait | trouble (see practice/practiceLogic.js)
   const [practicePart, setPracticePart] = useState(undefined) // part id; undefined = the first part
   const [accompaniment, setAccompaniment] = useState('solo') // solo | lead | others | all (LISTEN_MIXES; Wait / Trouble read solo vs the rest)
@@ -763,14 +766,6 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
     [solfegeOn, playback],
   )
 
-  const handleModeChange = useCallback(
-    (mode) => {
-      playback.stop()
-      setPracticeMode(mode)
-    },
-    [playback],
-  )
-
   const handleBack = useCallback(() => {
     playback.stop()
     setShared(null)
@@ -1284,11 +1279,6 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
 
         {notation && (
           <>
-            {!viewingShared && (
-              <TipAnchor id="vocal.song.modes" visit={notation.fingerprint}>
-                <ModeCards mode={practiceMode} onChange={handleModeChange} disabled={!scoreModel} />
-              </TipAnchor>
-            )}
             {!viewingShared && scoreModel && (
               <KeySuggestion
                 songId={notation.fingerprint ?? notation.title}
@@ -1421,6 +1411,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                 meterSlot={meterSlot}
               />
             ) : (
+              <TipAnchor id="vocal.song.modes" visit={notation.fingerprint} ready={!viewingShared}>
               <div className="v-dock">
                 {/* RecordPanel portals its Sing / Stop button here: the one primary action, next to Play. */}
                 {practiceMode === 'listen' && !viewingShared && <div className="v-dock__action" ref={setActionSlot} />}
@@ -1448,6 +1439,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                   disabled={!scoreModel}
                 />
               </div>
+              </TipAnchor>
             )}
             {scoreModel && viewingShared && (
               <SharedAttemptPanel

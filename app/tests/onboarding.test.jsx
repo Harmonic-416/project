@@ -103,7 +103,7 @@ it('opens only the current page tips for returning users and closes help on navi
   rerender(tree(true))
   expect(screen.queryByRole('note')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Practice help' }))
-  expect(screen.getByRole('note', { name: 'Practice modes' })).toBeTruthy()
+  expect(screen.getByRole('note', { name: 'Sing or listen' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Practice section' })).toBeNull()
   expect(readOnboarding().seen).toEqual(['guitar.song.modes'])
 })
@@ -144,7 +144,7 @@ it.each(['granted', 'prompt', 'denied', undefined])('primes microphone from perm
   expect(getUserMedia).not.toHaveBeenCalled()
 })
 
-it('uses the same primer before Vocal Wait for me and hides guidance while listening', async () => {
+it('uses the same primer before the shared Wait for me player and hides guidance while listening', async () => {
   vi.stubGlobal('navigator', { ...navigator, permissions: { query: async () => ({ state: 'prompt' }) } })
   const melody = [{ midi: 60, time: 0, end: 1 }]
   const viewer = { current: null }
@@ -156,7 +156,7 @@ it('uses the same primer before Vocal Wait for me and hides guidance while liste
     </OnboardingProvider>
   )
   const { rerender } = render(tree())
-  expect(screen.getByRole('note', { name: 'Practice modes' })).toBeTruthy()
+  expect(screen.getByRole('note', { name: 'Sing or listen' })).toBeTruthy()
   const play = screen.getByRole('button', { name: 'Play', exact: true })
   await act(async () => fireEvent.click(play))
   expect(vocalMic.start).not.toHaveBeenCalled()
