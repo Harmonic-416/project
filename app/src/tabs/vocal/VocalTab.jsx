@@ -105,6 +105,9 @@ const renderSongMeta = (song) => <SongCardMeta song={song} />
 function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, fileToOpenId, onFileOpened, sessionsToOpen, onSessionsOpened, myFilesVersion = 0, initialSection = 'songs', initialWarmUp = false }) {
   const { markActive } = usePracticeOnboarding()
   const [section, setSection] = useState(initialSection) // songs | learn | compose (the capsule bar)
+  // Fingerprints of the songs listed under your own (MySongs), so a shared
+  // rehearsal for one of them shows on its card rather than as another card.
+  const [mySongIds, setMySongIds] = useState([])
   const [view, setView] = useState(sharedAttemptId ? 'shared' : 'library') // within Songs: library | search | shared | detail | sessions | sections
   // The song the sessions view is for ({ songId, fingerprint, title }), or null for every song.
   const [sessionsFor, setSessionsFor] = useState(null)
@@ -951,29 +954,34 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
             />
           </div>
 
-          <div className="rehearsal-library-only">
-          <h2 className="song-library-heading">My songs</h2>
-          <MySongs
-            instrument="voice"
-            userId={userId}
-            version={myFilesVersion}
-            onOpen={(file) => { markActive?.(); openMySong(file) }}
-            renderMeta={renderSongMeta}
-            titleOf={titleFromFilename}
-            emptyText="Songs you open from a file are kept here. Add your first with the box at the bottom of this page."
-          />
-
-          </div>
-          <h2 className="song-library-heading rehearsal-library-only">Built-in songs and rehearsals</h2>
+          {/* One list, each song once: the songs you've opened from a file
+              (kept on your account) first, then the built-in ones. A song's
+              shared rehearsals open from its card (SongRehearsals `attach`). */}
+          <h2 className="song-library-heading rehearsal-library-only">Songs</h2>
             <SongRehearsals key={userId} userId={userId} supabase={supabase} instrument="voice"
-              songs={songLibrary} onSelectSong={(song) => { markActive?.(); handleSongSelected(song) }} renderMeta={renderSongMeta} tip="vocal.songs" />
+              songs={songLibrary} onSelectSong={(song) => { markActive?.(); handleSongSelected(song) }} renderMeta={renderSongMeta} tip="vocal.songs"
+              attach claimed={mySongIds}
+              leading={({ actionFor }) => (
+                <MySongs
+                  instrument="voice"
+                  userId={userId}
+                  version={myFilesVersion}
+                  onOpen={(file) => { markActive?.(); openMySong(file) }}
+                  renderMeta={renderSongMeta}
+                  titleOf={titleFromFilename}
+                  renderAction={(file) => actionFor(file.id)}
+                  onListed={setMySongIds}
+                  showKept={false}
+                  emptyText="Songs you open from a file appear here first, kept for next time. Add one with the box at the bottom of this page."
+                />
+              )} />
           <div className="song-upload rehearsal-library-only">
             <span className="song-upload__plus" aria-hidden="true">
               ＋
             </span>
             <p>
               Have your own sheet music? Open it here.{' '}
-              {userId ? 'It’s kept under My songs, on your account, private to you.' : 'It’s kept under My songs on this device.'}
+              {userId ? 'It joins your songs, kept on your account, private to you.' : 'It joins your songs, kept on this device.'}
             </p>
             <NotationUploader onFileSelected={(file) => { markActive?.(); handleFileSelected(file) }} disabled={false} />
           </div>

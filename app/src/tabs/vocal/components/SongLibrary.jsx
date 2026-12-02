@@ -4,9 +4,11 @@ import { hueFor } from './songHue.js'
 
 /**
  * The built-in songs as cards. `renderMeta(song)` (optional; Vocal passes
- * SongCardMeta) adds a line of facts under the title.
+ * SongCardMeta) adds a line of facts under the title. `renderAction(song)`
+ * (optional) adds controls beside the card, outside its button: the song's
+ * shared rehearsals (SongRehearsals).
  */
-function SongLibrary({ songs, onSelectSong, renderMeta = null }) {
+function SongLibrary({ songs, onSelectSong, renderMeta = null, renderAction = null }) {
   if (songs.length === 0) {
     return (
       <p className="song-library__empty">
@@ -31,6 +33,7 @@ function SongLibrary({ songs, onSelectSong, renderMeta = null }) {
               {renderMeta?.(song)}
             </span>
           </button>
+          {renderAction?.(song)}
         </li>
       ))}
     </ul>
