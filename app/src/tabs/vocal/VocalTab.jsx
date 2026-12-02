@@ -938,9 +938,9 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
               icon={Library}
               label="Segment library"
               description={
-                library.sections.length
-                  ? `${library.sections.filter((s) => !s.masteredAt).length} saved section${library.sections.filter((s) => !s.masteredAt).length === 1 ? '' : 's'} to work on`
-                  : 'The bars you save to come back to'
+                library.sections.some((s) => !s.masteredAt)
+                  ? `Practice specific sections · ${library.sections.filter((s) => !s.masteredAt).length} to work on`
+                  : 'Practice specific sections'
               }
               onClick={() => {
                 setSectionsReturnTo('library')
