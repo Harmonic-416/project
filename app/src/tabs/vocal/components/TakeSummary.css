@@ -118,7 +118,7 @@
 .take-summary__actions .record-panel__link:hover { background: var(--v-subtle); color: var(--v-text); }
 .take-summary__actions .share-attempt { order: -1; }
 
-/* Saving a spot to the practice library (change: add-vocal-segment-library). */
+/* Saving a spot to the segment library (change: add-vocal-segment-library). */
 .take-summary__spot-actions { display: inline-flex; flex-wrap: wrap; gap: var(--v-s2); margin-left: auto; }
 .take-summary__spot-actions .take-summary__hear { margin-left: 0; display: inline-flex; align-items: center; gap: 4px; }
 .take-summary__save:disabled { border-color: var(--v-good); background: var(--v-good-soft); color: var(--v-good-dark); cursor: default; }

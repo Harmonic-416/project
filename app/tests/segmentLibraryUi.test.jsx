@@ -64,10 +64,10 @@ describe('saving a take’s trouble spots', () => {
       <TakeSummary summary={summary} accuracy={70} octaveAccuracy={null} onLoop={() => {}} passageLabel="bars 2–7" spotActions={spotActions} />,
     )
     expect(screen.getByText('Bars 2–7 only')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Save Bar 4 to your practice library' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Bar 4 to your segment library' }))
     expect(spotActions.save).toHaveBeenCalledWith(summary.spots[0])
     rerender(<TakeSummary summary={summary} accuracy={70} octaveAccuracy={null} onLoop={() => {}} spotActions={spotActions} />)
-    expect(screen.getByRole('button', { name: 'Bar 4 is in your practice library' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: 'Bar 4 is in your segment library' }).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: /Save all/ })).toBeNull() // one left: its own button is enough
   })
 
@@ -81,7 +81,7 @@ describe('saving a take’s trouble spots', () => {
   })
 })
 
-describe('the practice library view', () => {
+describe('the segment library view', () => {
   const song = { songFingerprint: 'd'.repeat(64), songTitle: 'Amazing Grace' }
   let n = 0
   const make = (fields) => makeSection({ id: `s${(n += 1)}`, ...song, at: 1000, ...fields })

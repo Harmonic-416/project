@@ -7,7 +7,7 @@ import { isWholeSong, selectionLabel, toEnd } from '../practice/barSelection.js'
  * practice/barSelection.js) or with the From / To lists here, which also
  * read the selection back and are the keyboard way to pick. With bars
  * picked it says which, and offers: repeat them (Listen), stretch them to the
- * end of the song, save them to the practice library, and clear them (Esc).
+ * end of the song, save them to the segment library, and clear them (Esc).
  * The dock's Play and Sing buttons then play and record just those bars.
  *
  * `selection` is the passage on screen ({ first, last, loop, start, end }) or
@@ -99,7 +99,7 @@ export default function VocalPassagePicker({ bars, selection, onChange, disabled
               className="v-passage__btn"
               disabled={Boolean(saved) || saving}
               onClick={onSave}
-              title={saved ? `In your practice library as “${saved.name}”` : 'Keep these bars in your practice library'}
+              title={saved ? `In your segment library as “${saved.name}”` : 'Keep these bars in your segment library'}
             >
               {saved ? <BookmarkCheck size="1em" aria-hidden="true" /> : <Bookmark size="1em" aria-hidden="true" />}{' '}
               {saved ? 'Saved' : saving ? 'Saving…' : 'Save'}

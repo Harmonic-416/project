@@ -48,7 +48,7 @@ function Trend({ scores }) {
 }
 
 /**
- * The practice library (change: add-vocal-segment-library): every saved
+ * The segment library (change: add-vocal-segment-library): every saved
  * section across the person's songs, worst first by default, mastered ones
  * after the rest. Each row names the song, part and bars, shows the last and
  * best score, how often it was sung and the trend, and opens the song at
@@ -56,14 +56,14 @@ function Trend({ scores }) {
  * both instruments (CLAUDE.md invariant 7): the data is instrument-neutral
  * (tabs/shared/sectionLibrary.js); only the Vocal tab fills it today.
  */
-export default function PracticeSectionLibrary({ sections, ready = true, offline = false, error = null, signedIn = false, onOpen, onMaster, onRemove, title = 'Practice library' }) {
+export default function PracticeSectionLibrary({ sections, ready = true, offline = false, error = null, signedIn = false, onOpen, onMaster, onRemove, title = 'Segment library' }) {
   const [sort, setSort] = useState('worst')
   const [confirming, setConfirming] = useState(null)
   const list = useMemo(() => ordered(sections, sort), [sections, sort])
   const working = sections.filter((s) => !s.masteredAt).length
 
   return (
-    <section className="section-lib" aria-label={title ?? 'Practice library'}>
+    <section className="section-lib" aria-label={title ?? 'Segment library'}>
       <header className="section-lib__head">
         <div>
           {title && <h2 className="section-lib__title">{title}</h2>}

@@ -1,4 +1,4 @@
-/* The practice library (PracticeSectionLibrary.jsx). Colours are theme tokens only. */
+/* The segment library (PracticeSectionLibrary.jsx). Colours are theme tokens only. */
 .section-lib { display: flex; flex-direction: column; gap: var(--v-s3); }
 
 .section-lib__head {

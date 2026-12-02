@@ -64,7 +64,7 @@ const getTransportSeconds = () => (Tone.Transport.state === 'started' ? getScore
  * history tells it apart (practice/practiceSession.js isPassageAttempt).
  * `passageLabel` ("bars 5–8") names it on the Sing button. `onScored({
  * passage, score })` hears every finished take (score 0–100, the share of
- * notes that landed), so the practice library can count a take of a saved
+ * notes that landed), so the segment library can count a take of a saved
  * section; `spotActions` ({ isSaved(spot), save(spot) }) lets the take's
  * trouble spots be saved to it. `controlRef.current.toggle()` starts or stops
  * a take (the R key).
