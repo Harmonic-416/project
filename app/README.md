@@ -12,6 +12,13 @@ npm run lint     # oxlint
 npm run build    # production build → dist/ (PWA with Workbox precache)
 ```
 
+Harmonic is two apps built from this one package, each its own page:
+**Vocal** at `/vocal` (`vocal.html`) and **Guitar** at `/guitar`
+(`guitar.html`). The bare address (`index.html`) has no screen; it forwards to
+one of them, keeping the query, so old links and sign-in returns still work
+(`src/shell/appRoute.js`). In development open
+`http://localhost:5173/vocal` or `/guitar`.
+
 Optional cloud features (sign-in, song catalog, save to cloud): copy
 `.env.example` to `.env.local` and paste the Supabase anon key.
 

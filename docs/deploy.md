@@ -104,7 +104,7 @@ still open the app shell.
 
 ## Enabling OAuth sign-in
 
-The Home tab ships "Continue with Google" and "Continue with GitHub" buttons.
+Each app's Account page ships "Continue with Google" and "Continue with GitHub" buttons.
 The code is complete, but a provider stays inert until it is enabled in the
 Supabase dashboard — until then the redirect comes back with an error, which
 the sign-in panel displays. Email + password works regardless.
@@ -128,3 +128,6 @@ For each provider:
 
 The app asks Supabase to redirect back to `window.location.origin`, so each
 environment returns to itself as long as its URL is allowlisted in step 3.
+That is the bare address, which forwards to the app the sign-in started from
+(`/vocal` or `/guitar`, `app/src/shell/appRoute.js`), so the two apps need no
+redirect URLs of their own.

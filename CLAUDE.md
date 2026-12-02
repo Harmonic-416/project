@@ -1,6 +1,6 @@
 # Harmonic — agent instructions
 
-Music-practice PWA. Two instruments (guitar, voice), one app. Live microphone judging runs **on the
+Music-practice PWA. Two apps from one codebase: Harmonic Vocal at `/vocal` and Harmonic Guitar at `/guitar`. Live microphone judging runs **on the
 device**. React 19 + Vite front end, Supabase as the only backend service, one Node worker for the
 arranger.
 
@@ -22,7 +22,8 @@ This is a Windows machine. Run the gate through `bash` (Git Bash is installed);
 
 | Path | What |
 |---|---|
-| `app/src/tabs/{guitar,vocal,home}/` | the four tabs |
+| `app/src/tabs/{guitar,vocal}/` | each app's instrument screens; `tabs/home/` and `tabs/social/` hold the shared-attempt and friends parts the Account page uses |
+| `app/src/shell/`, `app/src/entries/` | the app shell (Account page, Friends, link and sign-in routing) and one entry per page: `vocal.html`, `guitar.html`, and `index.html`, which only forwards (`shell/appRoute.js`) |
 | `app/src/ui/` | **shared presentation components** — anything used by both instruments |
 | `app/src/styles/tokens.css` | the only place a colour, spacing step, radius or breakpoint is defined |
 | `src/lib/` | the TypeScript layer that talks to Supabase from the browser. There is no API server |
@@ -46,9 +47,12 @@ Import alias: `@backend/*`. Lint is oxlint; tests are vitest.
 5. **Right over fast.** Never emit a verdict on noise, a click or a ringing string, even if that
    makes the verdict slower. A strum settles for 0.2 s; a note must ring 0.3 s before judgement.
 6. **A run never goes out silent.** Sending a run waits for its recording to upload.
-7. **One app, not two.** Any control, summary, history view or share surface that exists for one
-   instrument must have the same shape for the other. Shared components go in `app/src/ui/`, never
-   inside one instrument's folder. While the loop is guitar-scoped (below), guitar is the
+7. **Two apps, one codebase.** Vocal (`/vocal`) and Guitar (`/guitar`) are separate apps with no shared
+   Home: each opens on its own instrument and loads only its own code (`app/src/entries/`). The team
+   chose this in Dec 2026 after Prof. Mu's feedback that one targeted scenario makes a stronger app
+   (`openspec/changes/split-vocal-guitar-apps/`). Any control, summary, history view or share surface
+   that exists in one app must still have the same shape in the other. Shared components go in
+   `app/src/ui/`, never inside one instrument's folder. While the loop is guitar-scoped (below), guitar is the
    **reference implementation**: build the shape you would want both tabs to have, because vocal
    will be brought up to it afterwards. Do not reach into vocal to do it.
 
@@ -86,7 +90,7 @@ legitimately needs. Changing a mode screen is allowed; changing a threshold insi
 ## Never touch
 
 - `supabase/migrations/**` — CD applies these to the **live** project on merge to `main`
-- `.github/workflows/**`, `vercel.json`, `package-lock.json`
+- `.github/workflows/**`, `vercel.json` (it maps `/vocal` and `/guitar` to their pages), `package-lock.json`
 - `openspec/specs/**` — the contract. When it is wrong, write a spec-change request and stop
 - `harmonic-design-document/**` — graded artifacts
 - the files in `scripts/frozen-files.txt` — tuned by ear against real playing (see Scope above).
