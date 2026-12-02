@@ -4,7 +4,8 @@ import '../tabs/vocal/components/SongLibrary.css'
 import './MySongs.css'
 import { hueFor } from '../tabs/vocal/components/songHue.js'
 import { supabase } from '../lib/supabaseClient.js'
-import { fileKind, loadMyFile, myFilesAvailable } from '../tabs/home/myFiles.js'
+import { fileKind, loadMyFile, myFilesAvailable, rememberMyFile } from '../tabs/home/myFiles.js'
+import { fingerprintBytes } from '../tabs/vocal/share/sharedAttempt.js'
 import { fetchAccountFile, removalScope, removeListedFile, useMyFiles } from '../tabs/home/useMyFiles.js'
 
 const stripExtension = (name) => name.replace(/\.[^.]+$/, '')
@@ -48,6 +49,9 @@ const plainNote = ({ kind = 'loading', children, onRetry, retryLabel = 'Try agai
  *                 list built around this one can tell which songs are here
  *   showKept      false hides the "Kept on your account" line, for a page
  *                 that says where songs are kept elsewhere
+ *   accept        optional file types for the picker that asks for a copy
+ *                 of a song kept on another device (any file when absent;
+ *                 the copy is checked by fingerprint either way)
  */
 function MySongs({
   instrument,
@@ -63,6 +67,7 @@ function MySongs({
   renderAction = null,
   onListed = null,
   showKept = true,
+  accept = undefined,
 }) {
   const { files, error, update, reload } = useMyFiles(userId, version)
   const [busy, setBusy] = useState(null) // { id, what: 'opening' | 'fetching' }
@@ -77,12 +82,16 @@ function MySongs({
   }, [])
   const signedIn = Boolean(userId && supabase)
 
-  // Only what can open from here: on this device, or kept on the account.
-  // (A file another device has but hasn't sent yet is on Home's list, which can ask for this device's copy.)
+  // Every song of this instrument you've opened: on this device, kept on the
+  // account, or on another device that hasn't sent it yet. The last kind
+  // asks for this device's copy when tapped (askForCopy), so no song you've
+  // added ever drops out of the list.
+  const picker = useRef(null)
+  const [picking, setPicking] = useState(null) // the song a copy is being picked for
   const songs = useMemo(
     () =>
       (files ?? [])
-        .filter((file) => file.instrument === instrument && (file.local || file.stored))
+        .filter((file) => file.instrument === instrument)
         .map((file) => ({
           file,
           song: {
@@ -104,7 +113,44 @@ function MySongs({
   if (files === null) return renderNote({ kind: 'loading', children: 'Loading your songs…' })
   if (songs.length === 0) return renderNote({ kind: 'empty', children: emptyText })
 
+  // A song only another device has: pick this device's copy. The same file
+  // (by fingerprint) is kept here, so it syncs to the account, and opens; a
+  // different one is pointed out, with the choice to open it instead.
+  const askForCopy = (file) => {
+    setProblem(null)
+    setPicking(file)
+    picker.current?.click()
+  }
+  const keepAndOpen = async (copy) => {
+    await rememberMyFile(copy)
+    if (mounted.current) await onOpen(copy, onBeginOpen?.())
+  }
+  const chosen = async (event) => {
+    const picked = event.target.files?.[0]
+    event.target.value = ''
+    const wanted = picking
+    setPicking(null)
+    if (!picked || !wanted) return
+    try {
+      const bytes = await picked.arrayBuffer()
+      const id = await fingerprintBytes(bytes)
+      const copy = { id, name: picked.name, instrument: wanted.instrument, bytes }
+      if (id !== wanted.id) {
+        setProblem({ id: wanted.id, text: `“${picked.name}” isn’t the same file as “${wanted.name}”.`, other: copy })
+        return
+      }
+      await keepAndOpen(copy)
+    } catch (err) {
+      console.error(err)
+      setProblem({ id: wanted.id, text: 'Could not read that file.' })
+    }
+  }
+
   const open = async (file) => {
+    if (!file.local && !file.stored) {
+      askForCopy(file)
+      return
+    }
     if (working.current) return
     working.current = true
     const request = onBeginOpen?.()
@@ -148,11 +194,13 @@ function MySongs({
 
   const where = (file) => {
     if (busy?.id === file.id) return busy.what === 'fetching' ? 'Fetching from your account…' : 'Opening…'
-    return file.local ? fileKind(file.name) : `${fileKind(file.name)} · on your account`
+    if (file.local) return fileKind(file.name)
+    return file.stored ? `${fileKind(file.name)} · on your account` : `${fileKind(file.name)} · on another device, tap to add your copy`
   }
 
   return (
     <>
+      <input ref={picker} type="file" hidden accept={accept} onChange={chosen} aria-hidden="true" tabIndex={-1} />
       <ul className="song-library song-library--covers my-songs">
         {songs.map(({ file, song }) => (
           <li key={file.id} className="my-songs__row">
@@ -179,6 +227,14 @@ function MySongs({
             {problem?.id === file.id && (
               <p className="my-songs__problem" role="alert">
                 {problem.text}
+                {problem.other && (
+                  <>
+                    {' '}
+                    <button type="button" className="my-songs__retry" onClick={() => { setProblem(null); keepAndOpen(problem.other) }}>
+                      Open it anyway
+                    </button>
+                  </>
+                )}
               </p>
             )}
           </li>
@@ -187,7 +243,7 @@ function MySongs({
       {showKept && <p className="my-songs__kept">
         {signedIn
           ? 'Kept on your account, private to you. A friend gets a song only with a take you send them.'
-          : 'Kept on this device. Sign in on Home to keep them on your account.'}
+          : 'Kept on this device. Sign in to keep them on your account.'}
       </p>}
     </>
   )

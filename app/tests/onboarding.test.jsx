@@ -171,10 +171,15 @@ it('uses the same primer before the shared Wait for me player and hides guidance
   }
 })
 
-it.each([['Guitar', 'guitar'], ['Voice', 'vocal'], ['Just look around', 'home']])(
-  'routes %s and records welcome completion', (choice, destination) => {
+it.each([
+  ['guitar', 'Tune up first', 'guitar'],
+  ['guitar', 'Just look around', 'home'],
+  ['vocal', 'Warm up first', 'vocal'],
+  ['vocal', 'Just look around', 'home'],
+])(
+  'routes the %s app’s %s and records welcome completion', (instrument, choice, destination) => {
     const navigate = vi.fn()
-    render(<OnboardingProvider initialWelcome onDestination={navigate} />)
+    render(<OnboardingProvider instrument={instrument} initialWelcome onDestination={navigate} />)
     fireEvent.click(screen.getByRole('button', { name: choice }))
     expect(navigate).toHaveBeenCalledWith(destination)
     expect(readOnboarding().welcome).toBe('done')

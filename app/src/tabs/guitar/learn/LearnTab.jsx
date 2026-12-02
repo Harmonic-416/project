@@ -41,7 +41,7 @@ export default function LearnTab({ auth, progressVersion = 0 }) {
   const next = CHORDS[unlockedCount(cleared) - 1]
   const strumDone = STRUM_STEPS.filter((step) => progress.strumPassed?.[step.id]).length
   const openChord = (chordId = next.id, mode = 'guided') => setOpened({ id: 'lessons', chordId, mode })
-  const where = !auth?.configured ? 'Your progress is saved in this browser.' : !auth.user ? 'Saved on this device. Sign in on Home to sync your progress.' : accountStatus === 'error' ? 'Your progress is safe on this device. Account sync needs another try.' : accountStatus === 'saved' ? 'Your progress is saved to your account.' : 'Saving your progress to your account...'
+  const where = !auth?.configured ? 'Your progress is saved in this browser.' : !auth.user ? 'Saved on this device. Sign in to sync your progress.' : accountStatus === 'error' ? 'Your progress is safe on this device. Account sync needs another try.' : accountStatus === 'saved' ? 'Your progress is saved to your account.' : 'Saving your progress to your account...'
 
   function unlockAll() {
     try {

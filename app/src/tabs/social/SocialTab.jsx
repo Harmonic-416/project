@@ -10,19 +10,21 @@ import SocialFriends from './SocialFriends.jsx'
 import SocialProfile from './SocialProfile.jsx'
 import { useHomeData } from '../home/useHomeData.js'
 import { PeopleIcon } from './socialIcons.jsx'
+import { BackIcon } from '../home/homeIcons.jsx'
 import { useUsageScreen } from '../../usage/useUsage.js'
 
 const PARTS = ['profile', 'friends']
 
 /**
- * Social: friends only. Your name#tag and invite link, adding someone by
- * name#tag, your friends, requests asking you, and requests you sent.
- * (Attempts you send or get, and their comments, are on Home.)
+ * Friends: your name#tag and invite link, adding someone by name#tag, your
+ * friends, requests asking you, and requests you sent. Each app opens it from
+ * its Account page (shell/AccountPage.jsx), where the attempts you send or get
+ * are; `onBack` returns there.
  *
- * `inviteCode` is an invite link being opened (App.jsx): once signed in it
- * makes you friends with whoever sent it.
+ * `inviteCode` is an invite link being opened (shell/AppShell.jsx): once
+ * signed in it makes you friends with whoever sent it.
  */
-function SocialTab({ auth, onNavigate, inviteCode, onInviteDone }) {
+function SocialTab({ auth, onNavigate, onBack, inviteCode, onInviteDone }) {
   const { user, configured, ready } = auth
   const signedIn = Boolean(configured && ready && user)
   // The banner outlives the pending invite, so its result stays readable
@@ -33,6 +35,11 @@ function SocialTab({ auth, onNavigate, inviteCode, onInviteDone }) {
   return (
     <div className="home-page social-page">
       <div className="home-tab social-tab">
+        {onBack && (
+          <button type="button" className="hp-back" onClick={onBack}>
+            <BackIcon /> Account
+          </button>
+        )}
         <TipAnchor id="social.overview" ready={!inviteShown}>
           <header className="hm-hero social-tab__header">
             <span className="hm-hero__badge" aria-hidden="true"><PeopleIcon /></span>
@@ -72,7 +79,7 @@ function SocialTab({ auth, onNavigate, inviteCode, onInviteDone }) {
             <h2>Practice is better with friends</h2>
             <p>People you add will appear here after you sign in.</p>
             <button type="button" className="social-button" onClick={() => onNavigate('home')}>
-              Sign in on Home
+              Sign in
             </button>
           </div>
         )}
@@ -129,7 +136,7 @@ function InviteBanner({ code, signedIn, ready, onDone, onDismiss }) {
     return (
       <div className="home-banner" role="status">
         <span>
-          <strong>You’ve been invited to be friends.</strong> Sign in on Home to accept.
+          <strong>You’ve been invited to be friends.</strong> Sign in from your Account page to accept.
         </span>
       </div>
     )

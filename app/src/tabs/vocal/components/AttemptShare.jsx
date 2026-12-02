@@ -63,7 +63,7 @@ export default function AttemptShare({ supabase, attempt }) {
           supabase={supabase}
           onSend={async (friends) => {
             await sendAttemptToFriends(supabase, attempt.id, friends.map((f) => f.user_id))
-            setMessage(`Sent to ${namesList(friends.map((f) => f.display_name))}. It’s on their Home page.`)
+            setMessage(`Sent to ${namesList(friends.map((f) => f.display_name))}. It’s on their Account page.`)
             setPicking(false)
           }}
           onClose={() => setPicking(false)}

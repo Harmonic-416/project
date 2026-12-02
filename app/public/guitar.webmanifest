@@ -1,0 +1,12 @@
+{
+  "id": "/guitar",
+  "name": "Harmonic Guitar",
+  "short_name": "Guitar",
+  "description": "Play along with tab and notation, learn chords, and tune up.",
+  "start_url": "/guitar",
+  "scope": "/guitar",
+  "display": "standalone",
+  "theme_color": "#128789",
+  "background_color": "#F5F4F0",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

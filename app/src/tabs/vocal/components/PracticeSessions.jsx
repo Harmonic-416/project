@@ -69,7 +69,7 @@ function PracticeSessions({ auth, supabase, song, instrument = null, onPractise 
     return <p className="practice-sessions__hint">Practice sessions need the cloud, which isn’t configured on this copy of the app.</p>
   }
   if (!auth.ready) return <p className="practice-sessions__hint">Checking your sign-in…</p>
-  if (!auth.user) return <p className="practice-sessions__hint">Your practice history, attempts, and notes appear here after you sign in on Home.</p>
+  if (!auth.user) return <p className="practice-sessions__hint">Your practice history, attempts, and notes appear here after you sign in.</p>
 
   const songs = sessions ? groupSessionsBySong(sessions) : null
 

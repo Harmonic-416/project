@@ -7,7 +7,7 @@ import Welcome from './Welcome.jsx'
 import { OnboardingContext } from './useOnboarding.js'
 import './Tip.css'
 
-export default function OnboardingProvider({ children, initialWelcome, ready = true, returningAccount = false, onDestination }) {
+export default function OnboardingProvider({ children, instrument, initialWelcome, ready = true, returningAccount = false, onDestination }) {
   const [record, setRecord] = useState(readOnboarding)
   const [surfaces, setSurfaces] = useState([])
   const [manual, setManual] = useState(null)
@@ -117,7 +117,7 @@ export default function OnboardingProvider({ children, initialWelcome, ready = t
     <OnboardingContext.Provider value={value}>
       {mic && createPortal(<MicPrimer denied={mic.denied} onDecision={decideMic} />, mic.host ?? document.body)}
       {children}
-      {welcome && <Welcome onChoice={finishWelcome} onDismiss={() => finishWelcome('home', true)} />}
+      {welcome && <Welcome instrument={instrument} onChoice={finishWelcome} onDismiss={() => finishWelcome('home', true)} />}
     </OnboardingContext.Provider>
   )
 }

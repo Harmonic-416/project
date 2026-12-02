@@ -1,9 +1,8 @@
 import { useId } from 'react'
 
 /**
- * Icons for the bottom tab bar and the Home cards. Original solid
- * silhouettes on a 32×32 grid, filled with the text colour (currentColor) so
- * the active tab tints them teal. Cut-outs (sound hole, frets, grille) are
+ * The instrument icons (shared attempts, SharedSection.jsx). Original solid
+ * silhouettes on a 32×32 grid, filled with the text colour (currentColor). Cut-outs (sound hole, frets, grille) are
  * masks, so they show whatever is behind the icon.
  */
 
@@ -13,18 +12,6 @@ const svgProps = {
   viewBox: '0 0 32 32',
   'aria-hidden': true,
   focusable: 'false',
-}
-
-/** Home: a solid rounded house. */
-export function HomeIcon() {
-  return (
-    <svg {...svgProps}>
-      <path
-        fill="currentColor"
-        d="M16 3.6c.5 0 1 .2 1.4.5l11 9.3c.9.8.4 2.3-.8 2.3H26v10.5a2.8 2.8 0 0 1-2.8 2.8H8.8A2.8 2.8 0 0 1 6 26.2V15.7H4.4c-1.2 0-1.7-1.5-.8-2.3l11-9.3c.4-.3.9-.5 1.4-.5z"
-      />
-    </svg>
-  )
 }
 
 /** Guitar: an acoustic guitar silhouette, tilted, with sound hole, frets and bridge. */
@@ -68,17 +55,6 @@ export function MicIcon() {
       <path d="M24.4 9.5v4.3a8.4 8.4 0 0 1-8.4 8.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
       <rect x="14.9" y="21.6" width="2.2" height="4.6" fill="currentColor" />
       <ellipse cx="16" cy="27.6" rx="6.2" ry="1.9" fill="currentColor" />
-    </svg>
-  )
-}
-/** Social: two people, one in front of the other. */
-export function SocialIcon() {
-  return (
-    <svg {...svgProps}>
-      <circle cx="21.5" cy="10" r="4.2" fill="currentColor" opacity="0.55" />
-      <path d="M14.6 25.6c.4-5 3.2-8 6.9-8s6.6 3 7 8c0 .7-.5 1.2-1.2 1.2H15.8c-.7 0-1.2-.5-1.2-1.2z" fill="currentColor" opacity="0.55" />
-      <circle cx="12" cy="11" r="5" fill="currentColor" />
-      <path d="M3.2 27.2c.5-6 3.9-9.6 8.8-9.6s8.3 3.6 8.8 9.6c.1.8-.6 1.5-1.4 1.5H4.6c-.8 0-1.5-.7-1.4-1.5z" fill="currentColor" />
     </svg>
   )
 }

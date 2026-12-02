@@ -31,7 +31,7 @@ function SharedAttemptGate({
         <>
           <p>Sign in to open attempts people share with you.</p>
           <button type="button" className="share-attempt__button" onClick={onNavigateHome}>
-            Go to Home to sign in
+            Sign in
           </button>
         </>
       )}

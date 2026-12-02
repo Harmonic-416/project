@@ -4,8 +4,9 @@ import './AccountChip.css'
 
 /**
  * Small account button for the top of an instrument tab: your picture and
- * first name when signed in, "Sign in" when not. Either way it opens Home,
- * where the account lives. Renders nothing when sign-in isn't set up.
+ * first name when signed in, "Sign in" when not. Either way it opens the
+ * app's Account page (`onNavigate('home')`, shell/AppShell.jsx), where the
+ * account lives. Renders nothing when sign-in isn't set up.
  */
 function AccountChip({ auth, onNavigate }) {
   if (!auth?.configured || !auth.ready) return null

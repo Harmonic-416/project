@@ -34,51 +34,6 @@
   --stage-soft: #ffccbd;
   --stage-art: url('../assets/studio/cassette.svg');
 }
-.studio-brand { display: none; }
-.app .tab-button.active { color: var(--v-text); }
-.app .tab-button.active .tab-icon { background: var(--stage-soft); color: var(--studio-ink); }
-@media (min-width: 760px) {
-  .app .tab-bar {
-    order: -1;
-    align-items: center;
-    justify-content: center;
-    min-height: 52px;
-    padding: 5px 24px;
-    border: 0;
-    border-bottom: 1px solid var(--v-border);
-    position: relative;
-    background: var(--v-card);
-  }
-  .studio-brand {
-    position: absolute;
-    left: max(24px, calc((100vw - 1120px) / 2));
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--v-text);
-    font: 900 1.4rem/1 var(--v-font-display);
-    letter-spacing: -.045em;
-  }
-  .studio-brand i {
-    width: 23px;
-    height: 28px;
-    background: linear-gradient(#008584 0 0) left center / 4px 14px,
-      linear-gradient(#8943cb 0 0) 6px center / 4px 26px,
-      linear-gradient(#e74485 0 0) 12px center / 4px 20px,
-      linear-gradient(#ef902c 0 0) right center / 4px 12px;
-    background-repeat: no-repeat;
-  }
-  .app .tab-button {
-    flex: 0 1 auto;
-    flex-direction: row;
-    border-radius: 999px;
-    padding: 5px 14px;
-    gap: 4px;
-  }
-  .app .tab-button.active { background: var(--stage-soft); color: var(--studio-ink); }
-  .app .tab-icon { width: 25px; height: 32px; }
-  .app .tab-label { font-size: .94rem; }
-}
 .app .hm-hero {
   box-sizing: border-box;
   width: 100%;
@@ -151,7 +106,7 @@
 .app .tuner__peg-number { color: var(--studio-ink); }
 .app .tuner__peg-button--active { box-shadow: inset 0 0 0 2px var(--studio-ink); }
 .app .tuner__peg-button--locked { outline: 2px dashed var(--gs-text); outline-offset: 2px; }
-.app .tab-button:focus-visible, .app .tuner__peg-button:focus-visible { outline: 3px solid var(--v-text); outline-offset: 2px; }
+.app .tuner__peg-button:focus-visible { outline: 3px solid var(--v-text); outline-offset: 2px; }
 .onboarding-welcome { border-top: 6px solid #a698ff; }
 @media (max-width: 560px) {
   .app .hm-hero { border-radius: 17px; padding-block: 14px; gap: 6px; }
