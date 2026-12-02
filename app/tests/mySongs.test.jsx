@@ -50,9 +50,9 @@ describe('My songs on a Songs page', () => {
 
     const card = await screen.findByRole('button', { name: /^my_tune/ })
     expect(screen.getByRole('button', { name: /^From a friend.*on your account/ })).toBeTruthy()
-    // Another instrument's file, and one no device has sent to the account yet, aren't offered here.
+    // Another instrument's file isn't offered here; one no device has sent to the account yet is, as on another device.
     expect(screen.queryByText(/riff/)).toBe(null)
-    expect(screen.queryByText(/Not sent yet/)).toBe(null)
+    expect(screen.getByRole('button', { name: /^Not sent yet.*on another device/ })).toBeTruthy()
     expect(screen.getByText(/private to you/)).toBeTruthy()
 
     fireEvent.click(card)
@@ -127,6 +127,42 @@ describe('My songs inside one song list', () => {
     expect(screen.getByRole('button', { name: 'Rehearsals of here' })).toBeTruthy()
     await waitFor(() => expect(listed).toHaveBeenLastCalledWith(expect.arrayContaining(['here', 'cloud'])))
     expect(screen.queryByText(/private to you/)).toBe(null)
+  })
+})
+
+describe('a song only another device has sent', () => {
+  const pick = (input, text, name) => {
+    const file = new File([text], name)
+    file.arrayBuffer = async () => new TextEncoder().encode(text).buffer
+    fireEvent.change(input, { target: { files: [file] } })
+  }
+
+  it('asks for this device’s copy, keeps it and opens it when it is the same file', async () => {
+    const id = await fingerprintBytes(new TextEncoder().encode('score bytes').buffer)
+    listMyFiles.mockResolvedValue([])
+    listMyFileRecords.mockResolvedValue([record(id, 'Space Oddity.mscz', false)])
+    const open = vi.fn()
+    const { container } = render(<MySongs instrument="voice" userId="me" onOpen={open} emptyText="None yet." accept=".mscz" />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Space Oddity.*on another device/ }))
+    const input = container.querySelector('input[type="file"]')
+    expect(input.accept).toBe('.mscz')
+    pick(input, 'score bytes', 'Space Oddity.mscz')
+    await waitFor(() => expect(open).toHaveBeenCalledWith(expect.objectContaining({ id, name: 'Space Oddity.mscz', instrument: 'voice' }), undefined))
+    expect(rememberMyFile).toHaveBeenCalledWith(expect.objectContaining({ id, name: 'Space Oddity.mscz' }))
+  })
+
+  it('points out a different file, and opens it only when asked', async () => {
+    const id = await fingerprintBytes(new TextEncoder().encode('the real one').buffer)
+    listMyFiles.mockResolvedValue([])
+    listMyFileRecords.mockResolvedValue([record(id, 'Space Oddity.mscz', false)])
+    const open = vi.fn()
+    const { container } = render(<MySongs instrument="voice" userId="me" onOpen={open} emptyText="None yet." />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Space Oddity/ }))
+    pick(container.querySelector('input[type="file"]'), 'something else', 'Other.mscz')
+    expect(await screen.findByText(/isn’t the same file as “Space Oddity.mscz”/)).toBeTruthy()
+    expect(open).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Open it anyway' }))
+    await waitFor(() => expect(open).toHaveBeenCalledWith(expect.objectContaining({ name: 'Other.mscz' }), undefined))
   })
 })
 

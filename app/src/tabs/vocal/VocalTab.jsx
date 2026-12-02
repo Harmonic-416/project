@@ -48,7 +48,7 @@ import TempoControl from '../../audio/tempo/TempoControl.jsx'
 import { useSongTempo } from '../../audio/tempo/useSongTempo.js'
 import SharedAttemptGate from './components/SharedAttemptGate.jsx'
 import SharedAttemptPanel from './components/SharedAttemptPanel.jsx'
-import { loadNotation, titleFromFilename } from './notation/loadNotation.js'
+import { NOTATION_ACCEPT, loadNotation, titleFromFilename } from './notation/loadNotation.js'
 import { useMidiPlayback } from './playback/useMidiPlayback.js'
 import { LISTEN_MIXES, melodyLine, mixSchedule, scheduleFor } from './practice/practiceLogic.js'
 import { fromRemote, runsKey } from './practice/sessionRuns.js'
@@ -967,6 +967,7 @@ function VocalTab({ auth, onNavigate, sharedAttemptId, onSharedAttemptDone, file
                   renderAction={(file) => actionFor(file.id)}
                   onListed={setMySongIds}
                   showKept={false}
+                  accept={NOTATION_ACCEPT}
                   emptyText="Songs you open from a file appear here first, kept for next time. Add one with the box at the bottom of this page."
                 />
               )} />
